@@ -247,6 +247,17 @@ const createTheme = (theme: EditorTheme, plainText = false): Extension[] => {
 		},
 	}, { dark: isDarkTheme });
 
+	return [
+		codeMirrorTheme,
+
+		// Plain text shows the note as stored, so tokens are not coloured
+		...(plainText ? [] : createHighlighting(theme)),
+	];
+};
+
+// Shared with the table cell editor, which highlights Markdown without the rest of the theme.
+export const createHighlighting = (theme: EditorTheme) => {
+	const isDarkTheme = theme.appearance === 'dark';
 	const highlightingStyle = HighlightStyle.define([
 		{
 			tag: tags.strong,
@@ -320,16 +331,11 @@ const createTheme = (theme: EditorTheme, plainText = false): Extension[] => {
 	]);
 
 	return [
-		codeMirrorTheme,
+		syntaxHighlighting(highlightingStyle),
 
-		// Plain text shows the note as stored, so tokens are not coloured
-		...(plainText ? [] : [
-			syntaxHighlighting(highlightingStyle),
-
-			// If we haven't defined highlighting for tags, fall back
-			// to the default.
-			syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-		]),
+		// If we haven't defined highlighting for tags, fall back
+		// to the default.
+		syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
 	];
 };
 

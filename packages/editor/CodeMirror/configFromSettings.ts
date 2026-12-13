@@ -6,12 +6,8 @@ import decoratorExtension, { plainTextDecoratorExtension } from './extensions/ma
 import { classHighlighter } from '@lezer/highlight';
 import { syntaxHighlighting } from '@codemirror/language';
 import { EditorState, Prec, StateField } from '@codemirror/state';
-import { deleteMarkupBackward, markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { GFM as GitHubFlavoredMarkdownExtension } from '@lezer/markdown';
-import markdownMathExtension from './extensions/markdownMathExtension';
-import markdownHighlightExtension, { markdownInsertExtension } from './extensions/markdownHighlightExtension';
-import markdownFrontMatterExtension from './extensions/markdownFrontMatterExtension';
-import lookUpLanguage from './utils/markdown/codeBlockLanguages/lookUpLanguage';
+import { deleteMarkupBackward, markdownLanguage } from '@codemirror/lang-markdown';
+import { markdownLanguageExtension } from './markdownExtensions';
 import { html } from '@codemirror/lang-html';
 import { defaultKeymap, emacsStyleKeymap } from '@codemirror/commands';
 import { vim } from '@replit/codemirror-vim';
@@ -40,29 +36,7 @@ const configFromSettings = (settings: EditorSettings, context: RenderedContentCo
 		const language = settings.language;
 		if (language === EditorLanguageType.Markdown) {
 			return [
-				markdown({
-					extensions: [
-						GitHubFlavoredMarkdownExtension,
-
-						// FrontMatter support (YAML blocks at start of document)
-						markdownFrontMatterExtension,
-
-						settings.markdownMarkEnabled ? markdownHighlightExtension : [],
-						settings.markdownInsertEnabled ? markdownInsertExtension : [],
-						// Don't highlight KaTeX if the user disabled it
-						settings.katexEnabled ? markdownMathExtension : [],
-					],
-					codeLanguages: lookUpLanguage,
-
-					...(settings.autocompleteMarkup ? {
-						// Most Markup completion is enabled by default
-						addKeymap: false, // However, we have our own keymap
-					} : {
-						addKeymap: false,
-						completeHTMLTags: false,
-						htmlTagLanguage: html({ matchClosingTags: false, autoCloseTags: false }),
-					}),
-				}),
+				markdownLanguageExtension(settings),
 				markdownLanguage.data.compute([closingFencedBlock], state => {
 					// Don't auto-complete `s when closing a code block.
 					// See https://github.com/laurent22/joplin/issues/12569.
