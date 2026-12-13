@@ -1,11 +1,11 @@
 // Pure utility functions for parsing and manipulating Markdown tables.
 // No CodeMirror dependencies — all operations work on plain strings.
 
-export interface TableCell {
+interface TableCell {
 	content: string;
 }
 
-export interface TableRow {
+interface TableRow {
 	cells: TableCell[];
 }
 
@@ -26,7 +26,6 @@ export interface Table {
 // Parsing
 // ---------------------------------------------------------------------------
 
-// Split a single table row line into cell contents.
 // Check if a pipe at position `i` in `text` is unescaped.
 // A pipe is escaped if preceded by an odd number of backslashes.
 const isUnescapedPipe = (text: string, i: number): boolean => {
@@ -40,34 +39,112 @@ const isUnescapedPipe = (text: string, i: number): boolean => {
 	return backslashes % 2 === 0;
 };
 
-// Handles leading/trailing pipes and trims whitespace from each cell.
-//
-// Example: "| foo | bar |" → ["foo", "bar"]
-const splitRow = (line: string): string[] => {
-	// Remove leading/trailing pipe and whitespace
-	let trimmed = line.trim();
-	if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
-	if (trimmed.length > 0 && isUnescapedPipe(trimmed, trimmed.length - 1)) {
-		trimmed = trimmed.slice(0, -1);
-	}
+// ---------------------------------------------------------------------------
+// Source ranges
+// ---------------------------------------------------------------------------
 
-	// Split on unescaped pipes only
-	const cells: string[] = [];
-	let current = '';
-	for (let i = 0; i < trimmed.length; i++) {
-		if (isUnescapedPipe(trimmed, i)) {
-			cells.push(current.trim());
-			current = '';
-		} else {
-			current += trimmed[i];
+// Offsets into the original source. `gap` is everything between two delimiters (or the line
+// edge when there is no outer pipe). `content` excludes edge spaces and tabs, which are layout.
+// An all-padding gap has a collapsed content range just after its first padding character.
+interface CellSourceRange {
+	gapFrom: number;
+	gapTo: number;
+	contentFrom: number;
+	contentTo: number;
+}
+
+interface RowSourceRange {
+	lineFrom: number;
+	lineTo: number;
+	// A ragged row has fewer cells than the table has columns. Missing cells have no range.
+	cells: CellSourceRange[];
+}
+
+export interface TableSourceRanges {
+	// Row 0 is the header. The delimiter row is skipped.
+	rows: RowSourceRange[];
+	delimiter: RowSourceRange;
+	columnCount: number;
+}
+
+const isLayoutChar = (c: string) => c === ' ' || c === '\t';
+
+const makeCellRange = (line: string, gapFrom: number, gapTo: number, offset: number): CellSourceRange => {
+	let contentFrom = gapFrom;
+	let contentTo = gapTo;
+	while (contentFrom < contentTo && isLayoutChar(line[contentFrom])) contentFrom++;
+	while (contentTo > contentFrom && isLayoutChar(line[contentTo - 1])) contentTo--;
+	if (contentFrom === contentTo) {
+		contentFrom = contentTo = gapTo > gapFrom ? gapFrom + 1 : gapFrom;
+	}
+	return {
+		gapFrom: gapFrom + offset,
+		gapTo: gapTo + offset,
+		contentFrom: contentFrom + offset,
+		contentTo: contentTo + offset,
+	};
+};
+
+const splitRowSource = (line: string, offset: number) => {
+	let start = 0;
+	while (start < line.length && isLayoutChar(line[start])) start++;
+	let end = line.length;
+	while (end > start && isLayoutChar(line[end - 1])) end--;
+
+	const hasLeadingPipe = line[start] === '|';
+	const hasTrailingPipe = end - 1 > (hasLeadingPipe ? start : start - 1) && isUnescapedPipe(line, end - 1);
+	const firstGapFrom = hasLeadingPipe ? start + 1 : 0;
+	const lastGapTo = hasTrailingPipe ? end - 1 : line.length;
+
+	const cells: CellSourceRange[] = [];
+	let gapFrom = firstGapFrom;
+	for (let i = firstGapFrom; i < lastGapTo; i++) {
+		if (isUnescapedPipe(line, i)) {
+			cells.push(makeCellRange(line, gapFrom, i, offset));
+			gapFrom = i + 1;
 		}
 	}
-	cells.push(current.trim());
+	cells.push(makeCellRange(line, gapFrom, lastGapTo, offset));
 	return cells;
 };
 
+// Resolves source ranges for every cell of a table whose text starts at `offset`.
+export const resolveTableSource = (text: string, offset = 0): TableSourceRanges | null => {
+	const rows: RowSourceRange[] = [];
+	let lineFrom = offset;
+	let delimiter: RowSourceRange | null = null;
+	let nonBlankLines = 0;
+	let columnCount = 0;
+	for (const line of text.split('\n')) {
+		const lineTo = lineFrom + line.length;
+		if (line.trim().length > 0) {
+			const cells = splitRowSource(line, lineFrom);
+			if (nonBlankLines === 1 && (!isDelimiterRow(line) || cells.length !== columnCount)) {
+				return null;
+			}
+			// The header and delimiter must agree, but body rows may add columns.
+			columnCount = Math.max(columnCount, cells.length);
+			const row = { lineFrom, lineTo, cells };
+			if (nonBlankLines === 1) delimiter = row;
+			else rows.push(row);
+			nonBlankLines++;
+		}
+		lineFrom = lineTo + 1;
+	}
+	return delimiter ? { rows, columnCount, delimiter } : null;
+};
+
+// Unescaped pipes would split the cell when written to the Markdown source.
+export const findPipeEscapes = (text: string) => {
+	const fixes: { from: number; to: number; insert: string }[] = [];
+	for (let i = 0; i < text.length; i++) {
+		if (isUnescapedPipe(text, i)) fixes.push({ from: i, to: i, insert: '\\' });
+	}
+	return fixes;
+};
+
 // Parse a delimiter cell (e.g. "---", ":---", "---:", ":---:") into a ColumnAlignment.
-const parseAlignment = (cell: string): ColumnAlignment => {
+export const parseAlignment = (cell: string): ColumnAlignment => {
 	const trimmed = cell.trim();
 	const left = trimmed.startsWith(':');
 	const right = trimmed.endsWith(':');
@@ -96,36 +173,19 @@ const isDelimiterRow = (line: string): boolean => {
 //   |---------|---------|
 //   | Cell1   | Cell2   |
 export const parseTable = (text: string): Table | null => {
-	const lines = text.split('\n').filter(line => line.trim().length > 0);
+	const ranges = resolveTableSource(text);
+	if (!ranges) return null;
 
-	if (lines.length < 2) return null;
-
-	const headerCells = splitRow(lines[0]);
-	if (headerCells.length === 0) return null;
-
-	// Second line must be the delimiter row
-	if (!isDelimiterRow(lines[1])) return null;
-
-	const delimiterCells = splitRow(lines[1]);
-	if (delimiterCells.length !== headerCells.length) return null;
-
-	const alignments = delimiterCells.map(parseAlignment);
-
-	const header: TableRow = {
-		cells: headerCells.map(content => ({ content })),
-	};
-
-	const body: TableRow[] = [];
-	for (let i = 2; i < lines.length; i++) {
-		const cells = splitRow(lines[i]);
-		// Pad or trim cells to match header column count
-		const normalizedCells: TableCell[] = [];
-		for (let j = 0; j < headerCells.length; j++) {
-			normalizedCells.push({ content: j < cells.length ? cells[j] : '' });
-		}
-		body.push({ cells: normalizedCells });
-	}
-
+	// Pad the rendered table to its widest row without changing the source until
+	// the user edits it. Extra body cells get empty headers and default alignment.
+	const content = (cell: CellSourceRange) => text.slice(cell.contentFrom, cell.contentTo);
+	const [header, ...body] = ranges.rows.map(row => {
+		const cells = row.cells.map(cell => ({ content: content(cell) }));
+		while (cells.length < ranges.columnCount) cells.push({ content: '' });
+		return { cells };
+	});
+	const alignments = ranges.delimiter.cells.map(cell => parseAlignment(content(cell)));
+	while (alignments.length < ranges.columnCount) alignments.push(ColumnAlignment.None);
 	return { header, alignments, body };
 };
 
@@ -151,26 +211,15 @@ const computeColumnWidths = (table: Table): number[] => {
 	return widths;
 };
 
-// Pad a cell's content to the target width based on alignment.
-const padCell = (content: string, width: number, alignment: ColumnAlignment): string => {
-	const padAmount = width - content.length;
-	if (padAmount <= 0) return content;
-
-	switch (alignment) {
-	case ColumnAlignment.Right:
-		return `${' '.repeat(padAmount)}${content}`;
-	case ColumnAlignment.Center: {
-		const leftPad = Math.floor(padAmount / 2);
-		const rightPad = padAmount - leftPad;
-		return `${' '.repeat(leftPad)}${content}${' '.repeat(rightPad)}`;
-	}
-	default:
-		return `${content}${' '.repeat(padAmount)}`;
-	}
+// Includes the required space next to each pipe.
+export const cellPadding = (length: number, width: number, alignment: ColumnAlignment) => {
+	const extra = width - length;
+	const left = alignment === ColumnAlignment.Right ? extra : alignment === ColumnAlignment.Center ? Math.floor(extra / 2) : 0;
+	return { left: 1 + left, right: 1 + extra - left };
 };
 
 // Build a delimiter string for a column, e.g. "---", ":---", "---:", ":---:"
-const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
+export const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
 	switch (alignment) {
 	case ColumnAlignment.Left:
 		return `:${'-'.repeat(width - 1)}`;
@@ -186,7 +235,8 @@ const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
 // Serialize a row of cells into a Markdown table line.
 const serializeRow = (cells: TableCell[], widths: number[], alignments: ColumnAlignment[]): string => {
 	const parts = cells.map((cell, i) => {
-		return ` ${padCell(cell.content, widths[i], alignments[i])} `;
+		const { left, right } = cellPadding(cell.content.length, widths[i], alignments[i]);
+		return ' '.repeat(left) + cell.content + ' '.repeat(right);
 	});
 	return `|${parts.join('|')}|`;
 };

@@ -1,4 +1,4 @@
-import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, generateTable, ColumnAlignment } from './tableUtils';
+import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, generateTable, ColumnAlignment, resolveTableSource, findPipeEscapes } from './tableUtils';
 
 describe('tableUtils', () => {
 
@@ -79,6 +79,19 @@ describe('tableUtils', () => {
 		expect(table!.body[0].cells[0].content).toBe('1');
 		expect(table!.body[0].cells[1].content).toBe('');
 		expect(table!.body[0].cells[2].content).toBe('');
+	});
+
+	it('should expand the header and shorter rows to the widest body row', () => {
+		const text = '| a | b |\n|:--|--:|\n| x |\n| 1 | 2 | 3 | 4 |';
+		const table = parseTable(text)!;
+		expect(table.alignments).toEqual([ColumnAlignment.Left, ColumnAlignment.Right, ColumnAlignment.None, ColumnAlignment.None]);
+		expect(serializeTable(table)).toBe([
+			'| a   |   b |     |     |',
+			'| :-- | --: | --- | --- |',
+			'| x   |     |     |     |',
+			'| 1   |   2 | 3   | 4   |',
+		].join('\n'));
+		expect(parseTable(serializeTable(table))).toEqual(table);
 	});
 
 	// serializeTable
@@ -341,5 +354,58 @@ describe('tableUtils', () => {
 
 		expect(() => addColumn(table!, -2)).toThrow(RangeError);
 		expect(() => addColumn(table!, 5)).toThrow(RangeError);
+	});
+
+	// resolveTableSource
+
+	// Returns [gap, content] slices for each cell of the first body row.
+	const bodyCellSlices = (text: string) => {
+		const ranges = resolveTableSource(text)!;
+		return ranges.rows[1].cells.map(cell => [
+			text.slice(cell.gapFrom, cell.gapTo),
+			text.slice(cell.contentFrom, cell.contentTo),
+			cell.contentFrom - cell.gapFrom,
+		]);
+	};
+
+	test.each([
+		{ label: 'padded cells', row: '|  a  |   b |', expected: [['  a  ', 'a', 2], ['   b ', 'b', 3]] },
+		{ label: 'escaped pipes', row: '| a \\| b | c |', expected: [[' a \\| b ', 'a \\| b', 1], [' c ', 'c', 1]] },
+		{ label: 'no outer pipes', row: 'a  |  b', expected: [['a  ', 'a', 0], ['  b', 'b', 2]] },
+		{ label: 'an all-padding cell', row: '|    | b |', expected: [['    ', '', 1], [' b ', 'b', 1]] },
+		{ label: 'a zero-width cell', row: '|| b |', expected: [['', '', 0], [' b ', 'b', 1]] },
+		{ label: 'tabs as padding', row: '|\ta\t| b |', expected: [['\ta\t', 'a', 1], [' b ', 'b', 1]] },
+	])('resolveTableSource should resolve gaps and content for $label', ({ row, expected }) => {
+		expect(bodyCellSlices(`| h | i |\n|---|---|\n${row}`)).toEqual(expected);
+	});
+
+	test('resolveTableSource should use absolute offsets and leave missing cells absent', () => {
+		const ranges = resolveTableSource('| a | b | c |\n|---|---|---|\n| x |', 10)!;
+		expect(ranges.columnCount).toBe(3);
+		expect(ranges.rows).toHaveLength(2);
+		expect(ranges.rows[1].cells).toHaveLength(1);
+		expect(ranges.rows[1]).toMatchObject({ lineFrom: 38, lineTo: 43 });
+		expect(ranges.rows[1].cells[0]).toEqual({ gapFrom: 39, gapTo: 42, contentFrom: 40, contentTo: 41 });
+	});
+
+	test.each([
+		'| a | b |',
+		'| a | b |\n| x | y |',
+		'| a | b |\n|---|',
+	])('resolveTableSource should reject invalid tables: %j', (text) => {
+		expect(resolveTableSource(text)).toBeNull();
+	});
+
+	test.each([
+		{ text: 'a|b', expected: 'a\\|b' },
+		{ text: 'a\\|b', expected: 'a\\|b' },
+		{ text: 'a\\\\|b', expected: 'a\\\\\\|b' },
+		{ text: 'one\ntwo', expected: 'one\ntwo' },
+	])('findPipeEscapes should escape only unescaped pipes in $text', ({ text, expected }) => {
+		let result = text;
+		for (const fix of findPipeEscapes(text).reverse()) {
+			result = result.slice(0, fix.from) + fix.insert + result.slice(fix.to);
+		}
+		expect(result).toBe(expected);
 	});
 });
