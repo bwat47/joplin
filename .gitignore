@@ -1231,6 +1231,16 @@ packages/editor/CodeMirror/extensions/rendering/replaceInlineHtml.test.js
 packages/editor/CodeMirror/extensions/rendering/replaceInlineHtml.js
 packages/editor/CodeMirror/extensions/rendering/replaceLinks.test.js
 packages/editor/CodeMirror/extensions/rendering/replaceLinks.js
+packages/editor/CodeMirror/extensions/rendering/tables/activeCellState.test.js
+packages/editor/CodeMirror/extensions/rendering/tables/activeCellState.js
+packages/editor/CodeMirror/extensions/rendering/tables/cellCommands.js
+packages/editor/CodeMirror/extensions/rendering/tables/cellEditor.test.js
+packages/editor/CodeMirror/extensions/rendering/tables/cellEditor.js
+packages/editor/CodeMirror/extensions/rendering/tables/cellText.js
+packages/editor/CodeMirror/extensions/rendering/tables/renderInlineMarkdown.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableAlignmentExtension.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableDecorationField.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableSource.js
 packages/editor/CodeMirror/extensions/rendering/types.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeBlockReplaceExtension.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeHideReplaceExtension.js
@@ -1296,6 +1306,7 @@ packages/editor/CodeMirror/utils/markdown/getCheckboxAtPosition.js
 packages/editor/CodeMirror/utils/markdown/renumberSelectedLists.test.js
 packages/editor/CodeMirror/utils/markdown/renumberSelectedLists.js
 packages/editor/CodeMirror/utils/markdown/stripBlockquote.js
+packages/editor/CodeMirror/utils/markdown/tableAlignment.js
 packages/editor/CodeMirror/utils/markdown/tableUtils.test.js
 packages/editor/CodeMirror/utils/markdown/tableUtils.js
 packages/editor/CodeMirror/utils/markdown/toggleCheckboxAt.js

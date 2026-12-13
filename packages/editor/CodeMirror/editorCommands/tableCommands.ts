@@ -5,26 +5,16 @@
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
-import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn } from '../utils/markdown/tableUtils';
-
-// Check if a pipe at position `i` in `text` is unescaped.
-// A pipe is escaped if preceded by an odd number of backslashes.
-const isUnescapedPipe = (text: string, i: number): boolean => {
-	if (text[i] !== '|') return false;
-	let backslashes = 0;
-	let j = i - 1;
-	while (j >= 0 && text[j] === '\\') {
-		backslashes++;
-		j--;
-	}
-	return backslashes % 2 === 0;
-};
+import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, resolveTableSource } from '../utils/markdown/tableUtils';
+import { getActiveCell, structuralTableEdit } from '../extensions/rendering/tables/activeCellState';
+import { moveToAdjacentCell, replaceTable } from '../extensions/rendering/tables/cellCommands';
+import { findTableAt } from '../extensions/rendering/tables/tableSource';
 
 // ---------------------------------------------------------------------------
 // Table context detection
 // ---------------------------------------------------------------------------
 
-export interface TableRange {
+interface TableRange {
 	// Start position of the table in the document
 	from: number;
 	// End position of the table in the document
@@ -33,7 +23,7 @@ export interface TableRange {
 	text: string;
 }
 
-export interface CellLocation {
+interface CellLocation {
 	// Row index (0 = header, 1+ = body rows)
 	row: number;
 	// Column index (0-based)
@@ -73,128 +63,27 @@ export const getTableRangeAtCursor = (state: EditorState): TableRange | null => 
 
 // Determine which cell (row, col) the cursor is in within a table.
 // Row 0 = header row, row 1+ = body rows (skipping the delimiter row).
+// A cursor on a delimiter belongs to the cell before it.
 export const getCellAtCursor = (state: EditorState, tableRange: TableRange): CellLocation | null => {
 	const pos = state.selection.main.head;
-	const tableText = tableRange.text;
-	const lines = tableText.split('\n');
+	const ranges = resolveTableSource(tableRange.text, tableRange.from);
+	const rowIndex = ranges?.rows.findIndex(row => pos >= row.lineFrom && pos <= row.lineTo) ?? -1;
+	if (!ranges || rowIndex < 0) return null;
 
-	let currentPos = tableRange.from;
-	for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-		const lineStart = currentPos;
-		const lineEnd = currentPos + lines[lineIdx].length;
-
-		if (pos >= lineStart && pos <= lineEnd) {
-			// Skip the delimiter line (line index 1)
-			if (lineIdx === 1) return null;
-
-			// Map lineIdx to row: 0 → header (row 0), 2+ → body (row 1+)
-			const row = lineIdx === 0 ? 0 : lineIdx - 1;
-
-			// Find which column the cursor is in by counting unescaped pipes
-			const offsetInLine = pos - lineStart;
-			const lineText = lines[lineIdx];
-			const hasLeadingPipe = lineText.trimStart().startsWith('|');
-
-			// If the line has a leading pipe, cursor before it is col -1 (not in a cell yet).
-			// If no leading pipe, cursor starts in col 0 (already in the first cell).
-			let col = hasLeadingPipe ? -1 : 0;
-
-			for (let i = 0; i < offsetInLine; i++) {
-				if (isUnescapedPipe(lineText, i)) {
-					col++;
-				}
-			}
-
-			if (col < 0) col = 0;
-
-			// Count total columns: number of unescaped pipes + 1 if no leading pipe,
-			// or pipes - 1 if there are leading/trailing pipes
-			let totalPipes = 0;
-			for (let i = 0; i < lineText.length; i++) {
-				if (isUnescapedPipe(lineText, i)) {
-					totalPipes++;
-				}
-			}
-			const hasTrailingPipe = lineText.trimEnd().endsWith('|');
-			let totalCols: number;
-			if (hasLeadingPipe && hasTrailingPipe) {
-				totalCols = Math.max(1, totalPipes - 1);
-			} else if (!hasLeadingPipe && !hasTrailingPipe) {
-				totalCols = totalPipes + 1;
-			} else {
-				totalCols = totalPipes;
-			}
-			if (col >= totalCols) col = totalCols - 1;
-
-			return { row, col };
-		}
-
-		// +1 for the newline character
-		currentPos = lineEnd + 1;
-	}
-
-	return null;
+	const cells = ranges.rows[rowIndex].cells;
+	const col = cells.findIndex(cell => pos <= cell.gapTo);
+	return { row: rowIndex, col: Math.min(col < 0 ? cells.length - 1 : col, ranges.columnCount - 1) };
 };
 
-// Find the document offset for the content of a specific cell.
-// Returns the position right after the leading space inside the cell.
-export const getCellContentPosition = (
-	_state: EditorState,
+// Find the document offset for the content of a specific cell. Edge padding is
+// layout, so this is the start of the cell's text.
+const getCellContentPosition = (
 	tableRange: TableRange,
 	row: number,
 	col: number,
 ): number | null => {
-	const lines = tableRange.text.split('\n');
-
-	// Map row to line index: row 0 → line 0, row 1+ → line (row+1), skipping delimiter
-	const lineIdx = row === 0 ? 0 : row + 1;
-	if (lineIdx >= lines.length) return null;
-
-	const lineText = lines[lineIdx];
-	const hasLeadingPipe = lineText.trimStart().startsWith('|');
-	let charIdx = 0;
-
-	if (hasLeadingPipe) {
-		// Standard format: | A | B | — find the (col)th pipe and skip past it
-		let pipeCount = 0;
-		for (; charIdx < lineText.length; charIdx++) {
-			if (isUnescapedPipe(lineText, charIdx)) {
-				if (pipeCount === col) {
-					charIdx++;
-					while (charIdx < lineText.length && lineText[charIdx] === ' ') charIdx++;
-					break;
-				}
-				pipeCount++;
-			}
-		}
-	} else {
-		// No leading pipe: A | B — cells are separated by pipes
-		if (col === 0) {
-			// First cell starts at the beginning of the line (skip whitespace)
-			while (charIdx < lineText.length && lineText[charIdx] === ' ') charIdx++;
-		} else {
-			// Find the (col-1)th pipe separator and skip past it
-			let pipeCount = 0;
-			for (; charIdx < lineText.length; charIdx++) {
-				if (isUnescapedPipe(lineText, charIdx)) {
-					if (pipeCount === col - 1) {
-						charIdx++;
-						while (charIdx < lineText.length && lineText[charIdx] === ' ') charIdx++;
-						break;
-					}
-					pipeCount++;
-				}
-			}
-		}
-	}
-
-	// Calculate absolute position
-	let lineStart = tableRange.from;
-	for (let i = 0; i < lineIdx; i++) {
-		lineStart += lines[i].length + 1; // +1 for newline
-	}
-
-	return lineStart + charIdx;
+	const cell = resolveTableSource(tableRange.text, tableRange.from)?.rows[row]?.cells[col];
+	return cell ? cell.contentFrom : null;
 };
 
 // Get the total number of rows and columns in a table.
@@ -213,7 +102,8 @@ const getTableDimensions = (tableRange: TableRange): { rows: number; cols: numbe
 // ---------------------------------------------------------------------------
 
 // Replace the table text in the document with new table text,
-// and move the cursor to the specified cell.
+// and move the cursor to the specified cell in the same transaction.
+// An active table cell editor follows the cursor to the target.
 const replaceTableAndMoveCursor = (
 	view: EditorView,
 	tableRange: TableRange,
@@ -221,28 +111,19 @@ const replaceTableAndMoveCursor = (
 	targetRow: number,
 	targetCol: number,
 ): boolean => {
-	view.dispatch({
-		changes: {
-			from: tableRange.from,
-			to: tableRange.to,
-			insert: newTableText,
-		},
-	});
-
-	// After dispatching, find the new cell position
-	const newRange: TableRange = {
-		from: tableRange.from,
-		to: tableRange.from + newTableText.length,
-		text: newTableText,
-	};
-
-	const cellPos = getCellContentPosition(view.state, newRange, targetRow, targetCol);
-	if (cellPos !== null) {
-		view.dispatch({
-			selection: { anchor: cellPos, head: cellPos },
-		});
+	if (getActiveCell(view.state)) {
+		const table = parseTable(newTableText);
+		const source = findTableAt(view.state.doc, tableRange.from);
+		if (table && source) return replaceTable(view, source, table, { row: targetRow, column: targetCol });
 	}
 
+	const newRange: TableRange = { from: tableRange.from, to: tableRange.from + newTableText.length, text: newTableText };
+	const cellPos = getCellContentPosition(newRange, targetRow, targetCol);
+	view.dispatch({
+		changes: { from: tableRange.from, to: tableRange.to, insert: newTableText },
+		selection: cellPos === null ? undefined : { anchor: cellPos },
+		annotations: structuralTableEdit.of(true),
+	});
 	return true;
 };
 
@@ -343,6 +224,7 @@ export const tableDeleteColumn = (view: EditorView): boolean => {
 // Move the cursor to the next cell (Tab behavior).
 // If at the last cell of the last row, add a new row.
 export const tableNextCell = (view: EditorView): boolean => {
+	if (getActiveCell(view.state)) return moveToAdjacentCell(view, 1);
 	const tableRange = getTableRangeAtCursor(view.state);
 	if (!tableRange) return false;
 
@@ -371,7 +253,7 @@ export const tableNextCell = (view: EditorView): boolean => {
 	}
 
 	// Move cursor to the target cell
-	const cellPos = getCellContentPosition(view.state, tableRange, nextRow, nextCol);
+	const cellPos = getCellContentPosition(tableRange, nextRow, nextCol);
 	if (cellPos === null) return false;
 
 	view.dispatch({
@@ -382,6 +264,7 @@ export const tableNextCell = (view: EditorView): boolean => {
 
 // Move the cursor to the previous cell (Shift+Tab behavior).
 export const tablePreviousCell = (view: EditorView): boolean => {
+	if (getActiveCell(view.state)) return moveToAdjacentCell(view, -1);
 	const tableRange = getTableRangeAtCursor(view.state);
 	if (!tableRange) return false;
 
@@ -402,7 +285,7 @@ export const tablePreviousCell = (view: EditorView): boolean => {
 	// Can't go before the first cell of the header
 	if (prevRow < 0) return false;
 
-	const cellPos = getCellContentPosition(view.state, tableRange, prevRow, prevCol);
+	const cellPos = getCellContentPosition(tableRange, prevRow, prevCol);
 	if (cellPos === null) return false;
 
 	view.dispatch({

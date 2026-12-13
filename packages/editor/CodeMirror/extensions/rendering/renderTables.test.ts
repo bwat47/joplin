@@ -1,7 +1,8 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import createTestEditor from '../../testing/createTestEditor';
-import renderTables, { renderInlineMarkdown } from './renderTables';
+import renderTables from './renderTables';
+import renderInlineMarkdown from './tables/renderInlineMarkdown';
 import { RenderedContentContext } from './types';
 
 const createEditor = async (initialMarkdown: string, context?: Partial<RenderedContentContext>, readOnly = false) => {
@@ -20,10 +21,6 @@ const createEditor = async (initialMarkdown: string, context?: Partial<RenderedC
 
 const findCellTextDivs = (editor: EditorView) => {
 	return editor.dom.querySelectorAll<HTMLElement>('.cm-tw-text');
-};
-
-const focusCell = (cell: HTMLElement) => {
-	cell.dispatchEvent(new Event('focus'));
 };
 
 describe('renderTables', () => {
@@ -130,17 +127,6 @@ describe('renderTables', () => {
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 	});
 
-	test('focusing a cell should swap rendered DOM for raw markdown source', async () => {
-		const editor = await createEditor('| **bold** | b |\n|---|---|\n| x | y |');
-		const cells = findCellTextDivs(editor);
-		// Sanity: rendered first.
-		expect(cells[0].querySelector('strong')).not.toBeNull();
-		focusCell(cells[0]);
-		// After focus the cell should show the raw markdown text, no <strong>.
-		expect(cells[0].querySelector('strong')).toBeNull();
-		expect(cells[0].textContent).toBe('**bold**');
-	});
-
 	test('cells should preserve markdown source in the underlying document', async () => {
 		// After mounting, the document source should be unchanged — the widget
 		// must not rewrite the markdown just because cells render formatting.
@@ -179,93 +165,4 @@ describe('renderTables', () => {
 		anchor.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
 		expect(container.classList.contains('cm-tw-mod-link')).toBe(false);
 	});
-
-	test('typing a trailing space in a cell should keep it visible after live-sync', async () => {
-		jest.useFakeTimers();
-		let editor: EditorView | null = null;
-		try {
-			editor = await createEditor('| Head | b |\n|---|---|\n| x | y |');
-			// The widget must be connected for the live-sync flush to run.
-			document.body.appendChild(editor.dom);
-
-			const cell = findCellTextDivs(editor)[0];
-			focusCell(cell);
-
-			cell.textContent = 'Hello ';
-			cell.dispatchEvent(new Event('input'));
-
-			// Fire the 500ms debounced live-sync and the follow-up rAF that
-			// restores focus + caret to the rebuilt cell.
-			jest.advanceTimersByTime(600);
-			jest.runOnlyPendingTimers();
-
-			// The rebuilt-and-refocused cell must still show the trailing space
-			// rather than the markdown-trimmed "Hello".
-			const refocused = findCellTextDivs(editor)[0];
-			expect(refocused.textContent).toBe('Hello ');
-		} finally {
-			editor?.destroy();
-			jest.useRealTimers();
-		}
-	});
-
-	test.each([
-		'**[label](https://example.com)**',
-		'**bold**',
-		'*italic*',
-		'`code`',
-	])('focus/blur cycles should not degrade cell markdown: %s', async (cellSource) => {
-		jest.useFakeTimers();
-		let editor: EditorView | null = null;
-		try {
-			const markdown = `| a | b |\n|---|---|\n| ${cellSource} | y |`;
-			editor = await createEditor(markdown);
-			document.body.appendChild(editor.dom);
-
-			// Each cycle re-renders the cell without editing it.
-			for (let i = 0; i < 3; i++) {
-				const cell = findCellTextDivs(editor)[2];
-				focusCell(cell);
-				cell.dispatchEvent(new Event('blur'));
-				jest.advanceTimersByTime(200);
-				jest.runOnlyPendingTimers();
-
-				const rendered = findCellTextDivs(editor)[2];
-				expect(rendered.classList.contains('cm-tw-raw')).toBe(false);
-			}
-
-			expect(editor.state.doc.toString()).toContain(cellSource);
-		} finally {
-			editor?.destroy();
-			jest.useRealTimers();
-		}
-	});
-
-	test('a blurred cell should not write its rendered text back to the document', async () => {
-		jest.useFakeTimers();
-		let editor: EditorView | null = null;
-		try {
-			editor = await createEditor('| a | b |\n|---|---|\n| **[x](http://e.com)** | y |');
-			document.body.appendChild(editor.dom);
-
-			const cell = findCellTextDivs(editor)[2];
-			focusCell(cell);
-			cell.dispatchEvent(new Event('blur'));
-			jest.advanceTimersByTime(200);
-			jest.runOnlyPendingTimers();
-
-			// An input event on the now-rendered cell, as a stray mutation
-			// would fire, must not harvest its stripped text.
-			const rendered = findCellTextDivs(editor)[2];
-			rendered.dispatchEvent(new Event('input'));
-			jest.advanceTimersByTime(700);
-			jest.runOnlyPendingTimers();
-
-			expect(editor.state.doc.toString()).toContain('**[x](http://e.com)**');
-		} finally {
-			editor?.destroy();
-			jest.useRealTimers();
-		}
-	});
-
 });
