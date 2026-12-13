@@ -77,6 +77,44 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
 	});
 
+	// JSDOM has no layout. Supply the DOM caret a browser would return before the
+	// cell is replaced, then check both selections after normalization and focus.
+	describe('placing the caret from a rendered cell', () => {
+		afterEach(() => {
+			Reflect.deleteProperty(document, 'caretPositionFromPoint');
+			Reflect.deleteProperty(document, 'caretRangeFromPoint');
+		});
+
+		test.each([
+			{ source: '^plain', selector: '.cm-tw-text', offset: 0 },
+			{ source: 'same [**sa^me**](url) same', selector: 'strong', offset: 2 },
+			{ source: '**bold^** end', selector: 'strong', offset: 4 },
+			{ source: 'a<BR />`b\\|cd^e`', selector: 'code', offset: 2 },
+		])('maps the hit to $source', async ({ source, selector, offset }) => {
+			const text = source.replace('^', '');
+			editor = await createEditor(`| A | B |\n|---|---|\n| x | ${text} |`);
+			const offsetNode = cellElement(editor, 1, 1).querySelector(selector)!.lastChild!;
+			Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode, offset }) });
+			const nested = await openCellByClick(editor, 1, 1);
+			expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + source.indexOf('^'));
+			expect(nested.state.selection.main.head).toBe(source.replace('<BR />', '\n').indexOf('^'));
+			type(nested, 'x');
+			expect(editor.state.doc.toString()).toContain(source.replace('^', 'x'));
+		});
+
+		test('accepts a range at an element boundary and ignores hits in another cell', async () => {
+			editor = await createEditor('| A | B |\n|---|---|\n| **one**<br>two | other |', false);
+			const range = document.createRange();
+			range.setStart(cellElement(editor, 1, 0).querySelector('.cm-tw-text')!, 2);
+			Object.assign(document, { caretRangeFromPoint: () => range });
+			const nested = await openCellByClick(editor, 1, 0);
+			expect(nested.state.selection.main.head).toBe('**one**\n'.length);
+			range.setStart(cellElement(editor, 0, 0).querySelector('.cm-tw-text')!.firstChild!, 0);
+			const other = await openCellByClick(editor, 1, 1);
+			expect(other.state.selection.main.head).toBe('other'.length);
+		});
+	});
+
 	test('previews inline Markdown and reveals the formatting at the cursor', async () => {
 		const text = '**bold** and [link](url) end';
 		editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`);

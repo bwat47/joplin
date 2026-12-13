@@ -34,19 +34,53 @@ const wrappers = new Map<string, { tag: string; className?: string }>([
 	['Link', { tag: 'a' }],
 ]);
 
+// Cell-relative Markdown ranges survive table realignment. A browser caret in a
+// text node counts characters, while a caret in an element counts child nodes.
+const sourceRanges = new WeakMap<Node, { from: number; to: number }>();
+
+export const cellOffsetAtPoint = (cell: HTMLElement, x: number, y: number) => {
+	const doc = cell.ownerDocument;
+	const caret = doc.caretPositionFromPoint?.(x, y);
+	const range = caret ? null : doc.caretRangeFromPoint?.(x, y);
+	const node = caret?.offsetNode ?? range?.startContainer;
+	const offset = caret?.offset ?? range?.startOffset;
+	if (!node || offset === undefined || !cell.contains(node)) return undefined;
+
+	if (node.nodeType === Node.TEXT_NODE) {
+		const source = sourceRanges.get(node);
+		if (!source) return undefined;
+		// A single escaped character spans both the backslash and the character.
+		return offset === node.nodeValue!.length ? source.to : source.from + offset;
+	}
+	const next = node.childNodes[offset];
+	return next ? sourceRanges.get(next)?.from : sourceRanges.get(node.lastChild ?? node)?.to;
+};
+
+const literalToken = new RegExp([cellBreakPattern.source, /\\\|/.source].join('|'), 'gi');
+
 const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorState) => {
 	parent.replaceChildren();
 	if (!text) return;
 	const doc = parent.ownerDocument;
 	const tree = cellParser(state?.facet(editorSettingsFacet) ?? null).parse(text);
 
+	const appendText = (target: HTMLElement, from: number, to: number) => {
+		if (from === to) return;
+		const node = target.appendChild(doc.createTextNode(text.slice(from, to)));
+		sourceRanges.set(node, { from, to });
+	};
+
 	// Table breaks and escaped pipes also occur inside literal code spans.
-	const appendLiteral = (target: HTMLElement, source: string) => {
-		const lines = source.replace(/\\\|/g, '|').split(cellBreakPattern);
-		for (let i = 0; i < lines.length; i++) {
-			if (i) target.appendChild(doc.createElement('br'));
-			if (lines[i]) target.append(lines[i]);
+	const appendLiteral = (target: HTMLElement, from: number, to: number) => {
+		let pos = from;
+		for (const match of text.slice(from, to).matchAll(literalToken)) {
+			const start = from + match.index;
+			appendText(target, pos, start);
+			pos = start + match[0].length;
+			const token = match[0] === '\\|' ? doc.createTextNode('|') : doc.createElement('br');
+			sourceRanges.set(target.appendChild(token), { from: start, to: pos });
 		}
+		appendText(target, pos, to);
 	};
 
 	// Only create known elements. All other input, including arbitrary HTML,
@@ -57,13 +91,14 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 			return;
 		}
 		if (node.name === 'Escape') {
-			target.append(text.slice(node.from + 1, node.to));
+			const escaped = target.appendChild(doc.createTextNode(text.slice(node.from + 1, node.to)));
+			sourceRanges.set(escaped, { from: node.from, to: node.to });
 			return;
 		}
 
 		const wrapper = wrappers.get(node.name);
 		if (!wrapper || !node.firstChild || !node.lastChild) {
-			appendLiteral(target, text.slice(node.from, node.to));
+			appendLiteral(target, node.from, node.to);
 			return;
 		}
 		const element = doc.createElement(wrapper.tag);
@@ -74,7 +109,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 			const close = node.getChildren('LinkMark')[1];
 			const url = close && node.getChildren('URL').find(child => child.from >= close.to);
 			if (!url || close.from === from) {
-				appendLiteral(target, text.slice(node.from, node.to));
+				appendLiteral(target, node.from, node.to);
 				return;
 			}
 			to = close.from;
@@ -88,11 +123,11 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 		if (classes) element.className = classes;
 		if (wrapper.className) element.classList.add(wrapper.className);
 		if (node.name === 'InlineCode') {
-			appendLiteral(element, text.slice(from, to));
+			appendLiteral(element, from, to);
 		} else {
 			renderChildren(element, node, from, to);
 		}
-		target.appendChild(element);
+		sourceRanges.set(target.appendChild(element), { from: node.from, to: node.to });
 	};
 
 	// Lezer leaves plain text in the gaps between syntax nodes.
@@ -100,11 +135,11 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 		let pos = from;
 		for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
 			if (child.from < from) continue;
-			if (pos < child.from) target.append(text.slice(pos, child.from));
+			appendText(target, pos, child.from);
 			render(target, child);
 			pos = child.to;
 		}
-		if (pos < to) target.append(text.slice(pos, to));
+		appendText(target, pos, to);
 	};
 
 	render(parent, tree.topNode);

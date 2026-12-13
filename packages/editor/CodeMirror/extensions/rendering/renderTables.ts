@@ -22,7 +22,7 @@ import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin, getContainerFrom, tableContainerClass } from './tables/cellEditor';
 import { CellTarget, openCell, replaceTable } from './tables/cellCommands';
 import { findTableAt } from './tables/tableSource';
-import renderInlineMarkdown from './tables/renderInlineMarkdown';
+import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 // Short class name prefix
 const W = tableContainerClass;
@@ -142,7 +142,8 @@ class TableWidget extends WidgetType {
 					const target = e.target as Element;
 					if (hasOpenLinkModifier(e) && target.closest('a[href]')) return;
 					e.preventDefault();
-					openCell(view, getContainerFrom(view, container), { row: r, column: c });
+					const offset = cellOffsetAtPoint(textDiv, e.clientX, e.clientY);
+					openCell(view, getContainerFrom(view, container), { row: r, column: c, offset });
 				};
 				el.oncontextmenu = (e) => showCtx(e, r, c);
 			}
