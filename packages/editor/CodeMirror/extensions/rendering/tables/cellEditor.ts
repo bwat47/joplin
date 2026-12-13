@@ -71,6 +71,9 @@ const nestedSelector = `& .${editorHostClass}`;
 const nestedSelection = `${nestedSelector} .cm-content .cm-line ::selection, ${nestedSelector} .cm-content .cm-line::selection`;
 const rootTheme = EditorView.baseTheme({
 	[`& .${activeCellClass} > .cm-tw-text`]: { display: 'none' },
+	// The desktop app's `.cm-scroller { overflow: auto }` also matches the nested editor. A transient scrollbar
+	// widens the cell's intrinsic width, and Chromium keeps the stale column widths until the cell is restyled.
+	[`${nestedSelector} .cm-scroller`]: { overflow: 'hidden !important' },
 	[`${nestedSelector} .cm-content`]: {
 		margin: '0 !important',
 		padding: '0 !important',
