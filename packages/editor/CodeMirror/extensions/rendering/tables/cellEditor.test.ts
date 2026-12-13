@@ -1,7 +1,7 @@
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import editorSettingsExtension, { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState, Extension } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history, redo, undo } from '@codemirror/commands';
 import visibleEditorText from '../../../testing/visibleEditorText';
@@ -11,16 +11,26 @@ import { getActiveCell } from './activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddRow } from '../../../editorCommands/tableCommands';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
+import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
+import { EditorKeymap, EditorSettings } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
 
-const createEditor = async (markdown: string, isDesktop = true, inlineRenderingEnabled = true) => {
+const createEditor = async (
+	markdown: string,
+	isDesktop = true,
+	inlineRenderingEnabled = true,
+	extraSettings: Partial<EditorSettings> = {},
+	extraExtensions: Extension[] = [],
+) => {
 	const settings = createEditorSettings(1);
 	settings.themeData.isDesktop = isDesktop;
 	settings.inlineRenderingEnabled = inlineRenderingEnabled;
+	Object.assign(settings, extraSettings);
 	const editor = await createTestEditor(markdown, EditorSelection.cursor(0), ['TableHeader'], [
 		history(),
 		editorSettingsExtension(settings),
 		renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
+		...extraExtensions,
 	]);
 	document.body.appendChild(editor.dom);
 	return editor;
@@ -649,5 +659,41 @@ describe('cellEditor', () => {
 		]);
 		await openCellByClick(editor, 1, 0);
 		expect(getActiveCell(editor.state)).toBeNull();
+	});
+
+	test('should trigger the root link editor on Mod-k when modifiers are handled by CodeMirror', async () => {
+		let linkRequested = false;
+		const trackLink = EditorView.updateListener.of(update => {
+			if (update.transactions.some(tr => tr.effects.some(e => e.is(showLinkEditorEffect)))) {
+				linkRequested = true;
+			}
+		});
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |', true, true, { ignoreModifiers: false }, [trackLink]);
+		const nested = await openCellByClick(editor, 1, 0);
+		await pressKey(nested, 'k', { ctrlKey: true });
+		expect(linkRequested).toBe(true);
+	});
+
+	test('cell editor should respect automatchBraces and Emacs keymap settings', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| xy | z |', true, true, {
+			automatchBraces: true,
+			keymap: EditorKeymap.Emacs,
+		});
+		const nested = await openCellByClick(editor, 1, 0);
+		nested.dispatch({ selection: EditorSelection.cursor(0) });
+		await pressKey(nested, 'e', { ctrlKey: true });
+		expect(nested.state.selection.main.head).toBe(2);
+
+		// Simulate closeBrackets input handling via EditorView.inputHandler
+		type(nested, ' ');
+		const inputHandlers = nested.state.facet(EditorView.inputHandler);
+		const handled = inputHandlers.some(handler => handler(nested, 3, 3, '`', () => nested.state.update({ changes: { from: 3, insert: '`' } })));
+		expect(handled).toBe(true);
+		expect(nested.state.doc.toString()).toBe('xy ``');
+		expect(editor.state.doc.line(3).text).toBe('| xy `` | z   |');
+
+		await pressKey(nested, 'Backspace');
+		expect(nested.state.doc.toString()).toBe('xy ');
+		expect(editor.state.doc.line(3).text).toBe('| xy  | z   |');
 	});
 });

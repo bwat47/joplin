@@ -18,9 +18,8 @@ import { EditorEventType, SelectionRangeChangeEvent } from '../events';
 import {
 	decreaseIndent, increaseIndent,
 	insertOrIncreaseIndent,
-	toggleBolded, toggleCode,
-	toggleItalicized, toggleMath,
 } from './editorCommands/markdownCommands';
+import { inlineFormattingBindings } from './markdownExtensions';
 import { tableNextCell, tablePreviousCell } from './editorCommands/tableCommands';
 import computeSelectionFormatting from './utils/formatting/computeSelectionFormatting';
 import { selectionFormattingEqual } from '../SelectionFormatting';
@@ -33,7 +32,7 @@ import biDirectionalTextExtension from './extensions/biDirectionalTextExtension'
 import searchExtension from './extensions/searchExtension';
 import isCursorAtBeginning from './utils/isCursorAtBeginning';
 import overwriteModeExtension from './extensions/overwriteModeExtension';
-import handleLinkEditRequests, { showLinkEditor } from './utils/handleLinkEditRequests';
+import handleLinkEditRequests from './utils/handleLinkEditRequests';
 import selectedNoteIdExtension, { setNoteIdEffect } from './extensions/selectedNoteIdExtension';
 import ctrlKeyStateClassExtension from './extensions/modifierKeyCssExtension';
 import followLinkTooltip from './extensions/links/followLinkTooltipExtension';
@@ -194,13 +193,9 @@ const createEditor = (
 			return true;
 		}),
 		// Markdown formatting keyboard shortcuts
-		keyCommand('Mod-b', toggleBolded),
-		keyCommand('Mod-i', toggleItalicized),
-		keyCommand('Mod-$', toggleMath),
-		keyCommand('Mod-`', toggleCode),
+		...inlineFormattingBindings.map(([key, run]) => keyCommand(key, run)),
 		keyCommand('Mod-[', decreaseIndent),
 		keyCommand('Mod-]', increaseIndent),
-		keyCommand('Mod-k', showLinkEditor),
 		keyCommand('Tab', (view: EditorView) => {
 			if (settings.tabMovesFocus) {
 				return false;

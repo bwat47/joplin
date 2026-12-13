@@ -7,7 +7,7 @@ import { classHighlighter } from '@lezer/highlight';
 import { syntaxHighlighting } from '@codemirror/language';
 import { EditorState, Prec, StateField } from '@codemirror/state';
 import { deleteMarkupBackward, markdownLanguage } from '@codemirror/lang-markdown';
-import { markdownLanguageExtension } from './markdownExtensions';
+import { markdownLanguageExtension, markdownOpeningBrackets } from './markdownExtensions';
 import { html } from '@codemirror/lang-html';
 import { defaultKeymap, emacsStyleKeymap } from '@codemirror/commands';
 import { vim } from '@replit/codemirror-vim';
@@ -31,8 +31,6 @@ const closingFencedBlock = StateField.define<boolean>({
 
 const configFromSettings = (settings: EditorSettings, context: RenderedContentContext) => {
 	const languageExtension = (() => {
-		const openingBrackets = '`([{\'"‘“（《「『【〔〖〘〚'.split('');
-
 		const language = settings.language;
 		if (language === EditorLanguageType.Markdown) {
 			return [
@@ -41,9 +39,9 @@ const configFromSettings = (settings: EditorSettings, context: RenderedContentCo
 					// Don't auto-complete `s when closing a code block.
 					// See https://github.com/laurent22/joplin/issues/12569.
 					if (state.field(closingFencedBlock)) {
-						return { closeBrackets: { brackets: openingBrackets.filter(b => b !== '`') } };
+						return { closeBrackets: { brackets: markdownOpeningBrackets.filter(b => b !== '`') } };
 					}
-					return { closeBrackets: { brackets: openingBrackets } };
+					return { closeBrackets: { brackets: markdownOpeningBrackets } };
 				}),
 				keymap.of(settings.autocompleteMarkup ? [
 					{ key: 'Enter', run: insertNewlineContinueMarkup },

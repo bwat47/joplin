@@ -1,11 +1,13 @@
 import { Compartment, EditorSelection, EditorState, Extension, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
-import { insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { emacsStyleKeymap, insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
+import { markdownLanguage } from '@codemirror/lang-markdown';
 import { classHighlighter } from '@lezer/highlight';
 import { focus } from '@joplin/lib/utils/focusHandler';
-import { toggleBolded, toggleCode, toggleItalicized, toggleMath } from '../../../editorCommands/markdownCommands';
-import { markdownLanguageExtension } from '../../../markdownExtensions';
+import { EditorKeymap } from '../../../../types';
+import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBrackets } from '../../../markdownExtensions';
 import { createHighlighting } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
@@ -334,11 +336,16 @@ class CellEditorPlugin {
 	private createExtensions() {
 		const settings = this.view.state.facet(editorSettingsFacet);
 		const root = this.view;
-		const formattingKeys = settings && !settings.ignoreModifiers ? [
-			{ key: 'Mod-b', run: this.rootCommand(toggleBolded) },
-			{ key: 'Mod-i', run: this.rootCommand(toggleItalicized) },
-			{ key: 'Mod-`', run: this.rootCommand(toggleCode) },
-			{ key: 'Mod-$', run: this.rootCommand(toggleMath) },
+		const formattingKeys = settings && !settings.ignoreModifiers
+			? inlineFormattingBindings.map(([key, run]) => ({ key, run: this.rootCommand(run) }))
+			: [];
+		const editingExtensions = settings ? [
+			...(settings.automatchBraces ? [
+				markdownLanguage.data.of({ closeBrackets: { brackets: markdownOpeningBrackets } }),
+				closeBrackets(),
+				keymap.of(closeBracketsKeymap),
+			] : []),
+			...(settings.keymap === EditorKeymap.Emacs ? [keymap.of(emacsStyleKeymap)] : []),
 		] : [];
 
 		return [
@@ -357,6 +364,7 @@ class CellEditorPlugin {
 			}),
 			cellTextFilter,
 			cellEditorTheme,
+			...editingExtensions,
 			Prec.high(keymap.of([
 				{ key: 'Tab', run: () => moveToAdjacentCell(root, 1), shift: () => moveToAdjacentCell(root, -1) },
 				{ key: 'Enter', run: () => handleCellEnter(root), shift: insertNewline },
