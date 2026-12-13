@@ -133,7 +133,7 @@ class TableWidget extends WidgetType {
 			const textDiv = doc.createElement('div');
 			textDiv.classList.add('cm-tw-text');
 			textDiv.contentEditable = 'false';
-			renderInlineMarkdown(textDiv, text);
+			renderInlineMarkdown(textDiv, text, view.state);
 			el.appendChild(textDiv);
 
 			if (!this.readOnly) {
@@ -431,6 +431,9 @@ const tableTheme = EditorView.theme({
 	['& .cm-tw-text.cm-tw-match']: {
 		backgroundColor: 'var(--joplin-search-marker-background-color, rgba(255, 220, 0, 0.45))',
 		color: 'var(--joplin-search-marker-color, inherit)',
+	},
+	'& .cm-tw-text a[href]': {
+		textDecoration: 'underline',
 	},
 	[`& .${W}.cm-tw-mod-link .cm-tw-text a[href]`]: {
 		cursor: 'pointer',

@@ -1,5 +1,9 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { syntaxHighlighting } from '@codemirror/language';
+import { classHighlighter } from '@lezer/highlight';
+import { editorSettingsFacet } from '../editorSettingsExtension';
+import createEditorSettings from '../../../testing/createEditorSettings';
 import createTestEditor from '../../testing/createTestEditor';
 import renderTables from './renderTables';
 import renderInlineMarkdown from './tables/renderInlineMarkdown';
@@ -30,8 +34,8 @@ describe('renderTables', () => {
 		{ input: '__bold__', expected: 'bold', inner: '<strong>bold</strong>' },
 		{ input: '*italic*', expected: 'italic', inner: '<em>italic</em>' },
 		{ input: '_italic_', expected: 'italic', inner: '<em>italic</em>' },
-		{ input: '`code`', expected: 'code', inner: '<code>code</code>' },
-		{ input: '~~strike~~', expected: 'strike', inner: '<del>strike</del>' },
+		{ input: '`code`', expected: 'code', inner: '<code class="cm-inlineCode">code</code>' },
+		{ input: '~~strike~~', expected: 'strike', inner: '<del class="cm-strike">strike</del>' },
 		{ input: '[label](https://example.com)', expected: 'label', inner: '<a href="https://example.com">label</a>' },
 		{ input: 'a **b** c', expected: 'a b c', inner: 'a <strong>b</strong> c' },
 		// Escaped pipes are unescaped for display.
@@ -40,9 +44,20 @@ describe('renderTables', () => {
 		{ input: '**[label](https://example.com)**', expected: 'label', inner: '<strong><a href="https://example.com">label</a></strong>' },
 		{ input: '[**label**](https://example.com)', expected: 'label', inner: '<a href="https://example.com"><strong>label</strong></a>' },
 		{ input: '*[label](https://example.com)*', expected: 'label', inner: '<em><a href="https://example.com">label</a></em>' },
-		{ input: '**~~strike~~**', expected: 'strike', inner: '<strong><del>strike</del></strong>' },
+		{ input: '**~~strike~~**', expected: 'strike', inner: '<strong><del class="cm-strike">strike</del></strong>' },
 		// Code spans stay literal.
-		{ input: '`**not bold**`', expected: '**not bold**', inner: '<code>**not bold**</code>' },
+		{ input: '`**not bold**`', expected: '**not bold**', inner: '<code class="cm-inlineCode">**not bold**</code>' },
+		{ input: '``a`b``', expected: 'a`b', inner: '<code class="cm-inlineCode">a`b</code>' },
+		{ input: '`a\\|b`', expected: 'a|b', inner: '<code class="cm-inlineCode">a|b</code>' },
+		{ input: '`a<br/>b`', expected: 'ab', inner: '<code class="cm-inlineCode">a<br>b</code>' },
+		// Follow the editor's Markdown grammar for emphasis and escapes.
+		{ input: 'a*b*c', expected: 'abc', inner: 'a<em>b</em>c' },
+		{ input: '\\*literal\\*', expected: '*literal*', inner: '*literal*' },
+		{ input: '***both***', expected: 'both', inner: '<em><strong>both</strong></em>' },
+		{ input: '**a<BR />b**', expected: 'ab', inner: '<strong>a<br>b</strong>' },
+		{ input: '[a](https://example.com/a(b) "title")', expected: 'a', inner: '<a href="https://example.com/a(b)">a</a>' },
+		{ input: '[www.example.com](url)', expected: 'www.example.com', inner: '<a href="url">www.example.com</a>' },
+		{ input: '[a][ref]', expected: '[a][ref]', inner: '[a][ref]' },
 	])('renderInlineMarkdown should render $input', ({ input, expected, inner }) => {
 		const div = document.createElement('div');
 		renderInlineMarkdown(div, input);
@@ -53,9 +68,8 @@ describe('renderTables', () => {
 	test.each([
 		'foo_bar_baz',
 		'my_var_name',
-		'a*b*c',
 		'snake_case_identifier',
-	])('renderInlineMarkdown should not treat intra-word * or _ as emphasis: %s', (input) => {
+	])('renderInlineMarkdown should not treat intra-word underscores as emphasis: %s', (input) => {
 		const div = document.createElement('div');
 		renderInlineMarkdown(div, input);
 		expect(div.querySelector('em')).toBeNull();
@@ -104,6 +118,18 @@ describe('renderTables', () => {
 		const a = div.querySelector('a');
 		expect(a).not.toBeNull();
 		expect(a!.getAttribute('href')).toBe(expected);
+	});
+
+	test.each([true, false])('uses editor highlighting and respects optional Markdown syntax (enabled = %s)', enabled => {
+		const settings = createEditorSettings(1);
+		settings.markdownMarkEnabled = settings.markdownInsertEnabled = enabled;
+		const state = EditorState.create({ extensions: [editorSettingsFacet.of(settings), syntaxHighlighting(classHighlighter)] });
+		const div = document.createElement('div');
+		renderInlineMarkdown(div, '# **bold** ==mark== ++insert++', state);
+		expect(div.querySelector('strong.tok-strong')?.textContent).toBe('bold');
+		expect(div.textContent).toBe(enabled ? '# bold mark insert' : '# bold ==mark== ++insert++');
+		expect(!!div.querySelector('mark')).toBe(enabled);
+		expect(!!div.querySelector('ins')).toBe(enabled);
 	});
 
 	test('cells should render inline markdown when not focused', async () => {

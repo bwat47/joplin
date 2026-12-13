@@ -1,9 +1,10 @@
 import createEditorSettings from '../../../../testing/createEditorSettings';
-import { editorSettingsFacet } from '../../editorSettingsExtension';
+import editorSettingsExtension, { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history, redo, undo } from '@codemirror/commands';
+import visibleEditorText from '../../../testing/visibleEditorText';
 import createTestEditor from '../../../testing/createTestEditor';
 import renderTables from '../renderTables';
 import { getActiveCell } from './activeCellState';
@@ -12,12 +13,13 @@ import { tableAddRow } from '../../../editorCommands/tableCommands';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { focus } from '@joplin/lib/utils/focusHandler';
 
-const createEditor = async (markdown: string, isDesktop = true) => {
+const createEditor = async (markdown: string, isDesktop = true, inlineRenderingEnabled = true) => {
 	const settings = createEditorSettings(1);
 	settings.themeData.isDesktop = isDesktop;
+	settings.inlineRenderingEnabled = inlineRenderingEnabled;
 	const editor = await createTestEditor(markdown, EditorSelection.cursor(0), ['TableHeader'], [
 		history(),
-		editorSettingsFacet.of(settings),
+		editorSettingsExtension(settings),
 		renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
 	]);
 	document.body.appendChild(editor.dom);
@@ -73,6 +75,71 @@ describe('cellEditor', () => {
 		expect(cellElement(editor, 0, 0).classList.contains('cm-tw-active')).toBe(true);
 		expect(editor.state.doc.toString()).toBe('| **bold** | b   |\n| -------- | --- |\n| x        | y   |');
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
+	});
+
+	test('previews inline Markdown and reveals the formatting at the cursor', async () => {
+		const text = '**bold** and [link](url) end';
+		editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`);
+		const nested = await openCellByClick(editor, 1, 0);
+		expect(visibleEditorText(nested)).toBe('bold and link end');
+		nested.dispatch({ selection: EditorSelection.cursor(3) });
+		expect(visibleEditorText(nested)).toBe('**bold** and link end');
+		nested.dispatch({ selection: EditorSelection.cursor(text.indexOf('link')) });
+		expect(visibleEditorText(nested)).toBe('bold and [link](url) end');
+		type(nested, 'b');
+		expect(editor.state.doc.toString()).toContain('**bold** and [blink](url) end');
+	});
+
+	test.each([true, false])('uses Markdown decorations in static and active cells (inline preview = %s)', async preview => {
+		const text = '~~strike~~ ==mark== ++insert++ `code` [link](url) end';
+		editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`, true, preview);
+		const cell = cellElement(editor, 1, 0);
+		expect(cell.querySelector('del.cm-strike')?.textContent).toBe('strike');
+		expect(cell.querySelector('mark.cm-highlighted')?.textContent).toBe('mark');
+		expect(cell.querySelector('ins.cm-insert')?.textContent).toBe('insert');
+		expect(cell.querySelector('code.cm-inlineCode')?.textContent).toBe('code');
+		expect(getComputedStyle(cell.querySelector('a')!).textDecoration).toBe('underline');
+
+		const nested = await openCellByClick(editor, 1, 0);
+		expect(visibleEditorText(nested)).toBe(preview ? 'strike mark insert code link end' : text);
+		expect(nested.contentDOM.querySelector('.cm-strike')).not.toBeNull();
+		expect(nested.contentDOM.querySelector('.cm-highlighted')).not.toBeNull();
+		expect(nested.contentDOM.querySelector('.cm-insert')).not.toBeNull();
+		expect(nested.contentDOM.querySelector('.cm-inlineCode')).not.toBeNull();
+	});
+
+	test('follows the inline rendering setting without reopening the cell', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| **bold** end | y |', true, false);
+		const nested = await openCellByClick(editor, 1, 0);
+		expect(visibleEditorText(nested)).toBe('**bold** end');
+		const selection = nested.state.selection;
+		const settings = editor.state.facet(editorSettingsFacet)!;
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, inlineRenderingEnabled: true }) });
+		await flush();
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.state.selection.eq(selection)).toBe(true);
+		expect(visibleEditorText(nested)).toBe('bold end');
+	});
+
+	test('refreshes static formatting when Markdown settings change or a cell closes', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| ==mark== | y |');
+		const cell = () => cellElement(editor, 1, 0).querySelector('.cm-tw-text')!;
+		expect(cell().querySelector('mark')?.textContent).toBe('mark');
+		const settings = editor.state.facet(editorSettingsFacet)!;
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, markdownMarkEnabled: false }) });
+		expect(cell().textContent).toBe('==mark==');
+
+		const nested = await openCellByClick(editor, 1, 0);
+		type(nested, ' ++new++');
+		await openCellByClick(editor, 1, 1);
+		expect(cell().textContent).toBe('==mark== new');
+		expect(cell().querySelector('ins')?.textContent).toBe('new');
+	});
+
+	test('keeps block markers literal while previewing inline formatting on mobile', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| # **title**<br>> quote<br>- [ ] item | y |', false);
+		const nested = await openCellByClick(editor, 1, 0);
+		expect(visibleEditorText(nested)).toBe('# title> quote- [ ] item');
 	});
 
 	test('normalization is a separate undo step and leaves surrounding lines alone', async () => {

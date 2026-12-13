@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Extension, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
@@ -7,17 +7,22 @@ import { focus } from '@joplin/lib/utils/focusHandler';
 import { toggleBolded, toggleCode, toggleItalicized, toggleMath } from '../../../editorCommands/markdownCommands';
 import { markdownLanguageExtension } from '../../../markdownExtensions';
 import { createHighlighting } from '../../../theme';
+import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, settleOpenEffect } from './activeCellState';
 import { closeCell, handleCellEnter, moveToAdjacentCell } from './cellCommands';
 import { findTableAt, getCellRange } from './tableSource';
 import { cellText, cellTextFilter } from './cellText';
+import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
 
 export const tableContainerClass = 'cm-tw';
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
 const maxMountAttempts = 3;
+const inlinePreview = new Compartment();
+const noPreview: Extension = [];
+const previewExtensions = (state: EditorState) => state.facet(editorSettingsFacet)?.inlineRenderingEnabled ? inlineRenderingExtensions : noPreview;
 
 export const getContainerFrom = (view: EditorView, container: Element) => {
 	try {
@@ -228,7 +233,7 @@ class CellEditorPlugin {
 		const table = container && findTableAt(this.view.state.doc, getContainerFrom(this.view, container));
 		const range = table && getCellRange(table, mounted.row, mounted.column);
 		if (textElement && range) {
-			renderInlineMarkdown(textElement, this.view.state.doc.sliceString(range.contentFrom, range.contentTo));
+			renderInlineMarkdown(textElement, this.view.state.doc.sliceString(range.contentFrom, range.contentTo), this.view.state);
 		}
 	}
 
@@ -275,7 +280,11 @@ class CellEditorPlugin {
 		if (local && (spec.changes || local.main.anchor !== selection.anchor || local.main.head !== selection.head)) {
 			spec.selection = local;
 		}
-		if (spec.changes || spec.selection) editor.dispatch(spec);
+		const preview = previewExtensions(this.view.state);
+		if (preview !== inlinePreview.get(editor.state)) {
+			spec.effects = inlinePreview.reconfigure(preview);
+		}
+		if (spec.changes || spec.selection || spec.effects) editor.dispatch(spec);
 	}
 
 	private onCellTransactions(transactions: readonly Transaction[], editor: EditorView) {
@@ -336,7 +345,9 @@ class CellEditorPlugin {
 			settings ? [
 				markdownLanguageExtension(settings, true),
 				createHighlighting(settings.themeData),
+				...(settings.plainTextEnabled ? [] : [decoratorExtension]),
 			] : [],
+			inlinePreview.of(previewExtensions(root.state)),
 			syntaxHighlighting(classHighlighter),
 			EditorView.lineWrapping,
 			EditorView.contentAttributes.of({
