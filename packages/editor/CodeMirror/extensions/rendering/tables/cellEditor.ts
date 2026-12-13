@@ -8,7 +8,7 @@ import { classHighlighter } from '@lezer/highlight';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import { EditorKeymap } from '../../../../types';
 import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBrackets } from '../../../markdownExtensions';
-import { createHighlighting } from '../../../theme';
+import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, settleOpenEffect } from './activeCellState';
@@ -67,7 +67,8 @@ const cellEditorTheme = EditorView.theme({
 // Registered on the root editor: its theme (content padding, max width) and drawSelection's
 // caret and selection hiding also match the nested editor, so these must outrank them.
 const nestedSelector = `& .${editorHostClass}`;
-const nestedSelection = `${nestedSelector} .cm-line ::selection, ${nestedSelector} .cm-line::selection`;
+// drawSelection gives focused descendants `Highlight` at equal specificity and higher precedence.
+const nestedSelection = `${nestedSelector} .cm-content .cm-line ::selection, ${nestedSelector} .cm-content .cm-line::selection`;
 const rootTheme = EditorView.baseTheme({
 	[`& .${activeCellClass} > .cm-tw-text`]: { display: 'none' },
 	[`${nestedSelector} .cm-content`]: {
@@ -82,8 +83,8 @@ const rootTheme = EditorView.baseTheme({
 		padding: '0 !important',
 		caretColor: 'currentColor !important',
 	},
-	[nestedSelection.replace(/&/g, '&light')]: { backgroundColor: '#d7d4f0 !important' },
-	[nestedSelection.replace(/&/g, '&dark')]: { backgroundColor: '#6b6b6b !important' },
+	[nestedSelection.replace(/&/g, '&light')]: { backgroundColor: `${focusedSelectionColors.light} !important` },
+	[nestedSelection.replace(/&/g, '&dark')]: { backgroundColor: `${focusedSelectionColors.dark} !important` },
 });
 
 interface MountedCell {
