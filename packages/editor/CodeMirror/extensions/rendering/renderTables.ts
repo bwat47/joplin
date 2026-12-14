@@ -30,9 +30,7 @@ const CELL = 'cm-tw-c';
 const HDR = 'cm-tw-h';
 const CTX = 'cm-tw-ctx';
 
-// Cache for rendered table widget heights so CodeMirror can estimate
-// heights correctly for scroll position and coordinate mapping.
-const tableHeightCache = new Map<string, number>();
+const heightObservers = new WeakMap<HTMLElement, ResizeObserver>();
 
 // The widget DOM is reused while its table is edited, so handlers resolve the current source
 // at event time instead of capturing positions or a table snapshot.
@@ -41,14 +39,19 @@ const currentTableSource = (view: EditorView, container: Element) => {
 };
 
 class TableWidget extends WidgetType {
+	// Widgets that reuse a table DOM must also share its live measurement.
+	private readonly measurement: { height: number };
+
 	public constructor(
 		private tableText: string,
 		private context: RenderedContentContext,
 		private readOnly: boolean,
 		private settings: EditorSettings | null,
+		previous?: WidgetType,
 		private reuseActiveDOM = false,
 	) {
 		super();
+		this.measurement = previous instanceof TableWidget ? previous.measurement : { height: -1 };
 	}
 
 	public eq(other: TableWidget) {
@@ -61,7 +64,12 @@ class TableWidget extends WidgetType {
 	}
 
 	public get estimatedHeight() {
-		return tableHeightCache.get(this.tableText) ?? -1;
+		return this.measurement.height;
+	}
+
+	public destroy(dom: HTMLElement) {
+		heightObservers.get(dom)?.disconnect();
+		heightObservers.delete(dom);
 	}
 
 	// Without this, scrolling the root selection into view (for example when the mobile
@@ -368,13 +376,19 @@ class TableWidget extends WidgetType {
 			}, 0);
 		};
 
-		// Measure and cache the rendered height so CodeMirror can correctly
-		// calculate scroll positions and coordinate mapping.
-		requestAnimationFrame(() => {
-			if (container.isConnected) {
-				tableHeightCache.set(this.tableText, container.offsetHeight);
-			}
-		});
+		// Observe wrapping and cell edits even when updateDOM keeps this container.
+		const measurement = this.measurement;
+		const measure = () => {
+			const height = container.offsetHeight;
+			if (height > 0) measurement.height = height;
+		};
+		if (win.ResizeObserver) {
+			const observer = new win.ResizeObserver(measure);
+			observer.observe(container, { box: 'border-box' });
+			heightObservers.set(container, observer);
+		} else {
+			win.requestAnimationFrame(measure);
+		}
 
 		// Scrollbar clicks must not move focus out of the active cell editor.
 		container.addEventListener('mousedown', (e) => {
@@ -660,7 +674,7 @@ const renderTables = (context: RenderedContentContext) => [
 	tableTheme,
 	activeCellField,
 	tableAlignmentExtension,
-	tableDecorationField((text, state, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), reuseActiveDOM)),
+	tableDecorationField((text, state, previous, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM)),
 	cellEditorPlugin,
 	selectionHighlight,
 	searchHighlight,

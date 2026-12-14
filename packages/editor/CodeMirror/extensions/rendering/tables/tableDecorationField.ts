@@ -6,9 +6,9 @@ import { resolveTableSource } from '../../../utils/markdown/tableUtils';
 import { activeCellField, hasCellLayout, structuralTableEdit } from './activeCellState';
 import { findTableAt, getTableEnd } from './tableSource';
 
-type CreateTableWidget = (text: string, state: EditorState, reuseActiveDOM?: boolean)=> WidgetType;
+type CreateTableWidget = (text: string, state: EditorState, previous?: WidgetType, reuseActiveDOM?: boolean)=> WidgetType;
 
-const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, active: Range<Decoration> | null = null) => {
+const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet = Decoration.none, active: Range<Decoration> | null = null) => {
 	// The text-based active range also covers parser lag.
 	const ranges: Range<Decoration>[] = active ? [active] : [];
 	syntaxTree(state).iterate({
@@ -19,7 +19,10 @@ const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, a
 			if (active && headerLine.from <= active.to && to >= active.from) return false;
 			const text = state.doc.sliceString(headerLine.from, to);
 			if (resolveTableSource(text)) {
-				const widget = createWidget(text, state);
+				// Normalizing a table replaces its entire source, but its mapped block
+				// still starts here. Carry its measurement through the DOM rebuild.
+				const old = findDecorationAt(previous, headerLine.from);
+				const widget = createWidget(text, state, old?.value.spec.widget);
 				ranges.push(Decoration.replace({ widget, block: true }).range(headerLine.from, to));
 			}
 			return false;
@@ -60,7 +63,7 @@ const activeDecoration = (decorations: DecorationSet, tr: Transaction, createWid
 	if (!table) return null;
 	// Keep the focused DOM, but give CodeMirror the current text for equality checks.
 	// Reusing the original widget would make undo to its initial text look unchanged.
-	const widget = createWidget(table.text, tr.state, true);
+	const widget = createWidget(table.text, tr.state, old.value.spec.widget, true);
 	return Decoration.replace({ widget, block: true }).range(table.from, table.to);
 };
 
@@ -73,7 +76,7 @@ const tableDecorationField = (createWidget: CreateTableWidget) => {
 			const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
 			if (!tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
 
-			return buildDecorations(tr.state, createWidget, activeDecoration(decorations, tr, createWidget));
+			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeDecoration(decorations, tr, createWidget));
 		},
 		provide: f => [
 			EditorView.decorations.from(f),

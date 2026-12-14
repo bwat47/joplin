@@ -87,6 +87,23 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
 	});
 
+	test('keeps the measured table height through normalization and consecutive edits', async () => {
+		const source = '| a | b |\n|---|---|\n| x | y |';
+		editor = await createEditor(source);
+		// JSDOM has no layout. Simulate a tall table before opening the cell.
+		const table = editor.dom.querySelector('.cm-tw');
+		Object.defineProperty(table, 'offsetHeight', { value: 9000 });
+		await new Promise(requestAnimationFrame);
+
+		const nested = await openCellByClick(editor, 1, 0);
+		expect(editor.state.doc.toString()).not.toBe(source);
+		expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
+		for (const text of ['a', 'longer']) {
+			type(nested, text);
+			expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
+		}
+	});
+
 	// JSDOM has no layout. Supply the DOM caret a browser would return before the
 	// cell is replaced, then check both selections after normalization and focus.
 	describe('placing the caret from a rendered cell', () => {
