@@ -633,19 +633,12 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 // highlights, so this brings basic search feedback to tables.
 const searchHighlight = ViewPlugin.fromClass(class {
 	private lastQuerySig_ = '';
+	private matcher_: ((s: string)=> boolean) | null = null;
 	public constructor(view: EditorView) { this.update_(view, true); }
 	public update(update: ViewUpdate) {
-		const q = getSearchQuery(update.state);
-		const open = searchPanelOpen(update.state);
-		const sig = `${open ? '1' : '0'}|${q.search}|${q.caseSensitive}|${q.regexp}|${q.wholeWord}|${q.valid}`;
-		const queryChanged = sig !== this.lastQuerySig_;
-		if (queryChanged) this.lastQuerySig_ = sig;
-		if (queryChanged || update.selectionSet || update.docChanged || update.viewportChanged) {
-			this.update_(update.view, queryChanged);
-		}
+		this.update_(update.view, update.selectionSet || update.docChanged || update.viewportChanged);
 	}
 	private buildMatcher(q: SearchQuery): ((s: string)=> boolean) | null {
-		if (!q.valid || !q.search) return null;
 		const flags = q.caseSensitive ? 'g' : 'gi';
 		try {
 			const pattern = q.regexp ? q.search : q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -656,12 +649,21 @@ const searchHighlight = ViewPlugin.fromClass(class {
 			return null;
 		}
 	}
-	private update_(view: EditorView, scrollIfActive = false) {
-		const q = getSearchQuery(view.state);
-		// Treat search as inactive when the panel is closed, so closing the
-		// panel clears the cell highlights even if the query string is
-		// retained in state.
-		const matcher = searchPanelOpen(view.state) ? this.buildMatcher(q) : null;
+	private update_(view: EditorView, refresh: boolean) {
+		const q = searchPanelOpen(view.state) ? getSearchQuery(view.state) : null;
+		const sig = q?.valid && q.search ? `${q.search}|${q.caseSensitive}|${q.regexp}|${q.wholeWord}` : '';
+		const queryChanged = sig !== this.lastQuerySig_;
+		if (queryChanged) {
+			this.lastQuerySig_ = sig;
+			this.matcher_ = q && sig ? this.buildMatcher(q) : null;
+			if (!this.matcher_) {
+				for (const cell of view.dom.querySelectorAll('.cm-tw-match')) {
+					cell.classList.remove('cm-tw-match');
+				}
+			}
+		}
+		if (!this.matcher_ || (!queryChanged && !refresh)) return;
+
 		const sel = view.state.selection.main;
 		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
 		for (const container of containers) {
@@ -671,14 +673,14 @@ const searchHighlight = ViewPlugin.fromClass(class {
 			const cells = container.querySelectorAll<HTMLElement>('.cm-tw-text');
 			for (const cell of cells) {
 				const text = cell.textContent ?? '';
-				const isMatch = matcher ? matcher(text) : false;
+				const isMatch = this.matcher_(text);
 				cell.classList.toggle('cm-tw-match', isMatch);
 				if (isMatch && !firstMatch) firstMatch = cell;
 			}
 			// When search lands the document selection inside this table,
 			// nudge the table's internal horizontal overflow so a matching
 			// cell is at least partially visible.
-			if (scrollIfActive && selInTable && firstMatch) {
+			if (queryChanged && selInTable && firstMatch) {
 				firstMatch.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 			}
 		}

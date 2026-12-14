@@ -1,4 +1,5 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
+import { closeSearchPanel, openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
@@ -187,6 +188,41 @@ describe('renderTables', () => {
 		expect(div.textContent).toBe('[a|bc]  [d]');
 		expect(div.querySelectorAll('br')).toHaveLength(2);
 		expect(div.querySelector('.tok-link')?.textContent).toBe('[');
+	});
+
+	test('search should skip inactive tables and clear matches when the panel closes or the query becomes inactive', async () => {
+		const editor = await createEditor('Intro\n\n| A | B |\n|---|---|\n| apple | pear |');
+		const table = editor.dom.querySelector<HTMLElement>('.cm-tw');
+		const scan = jest.spyOn(table, 'querySelectorAll');
+		const matches = () => editor.dom.querySelectorAll('.cm-tw-match');
+		const query = (search: string, regexp = false) => {
+			editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search, regexp })) });
+		};
+		try {
+			editor.dispatch({ selection: { anchor: 1 } });
+			expect(scan).not.toHaveBeenCalledWith('.cm-tw-text');
+
+			openSearchPanel(editor);
+			query('apple');
+			expect(matches()).toHaveLength(1);
+			closeSearchPanel(editor);
+			expect(matches()).toHaveLength(0);
+			scan.mockClear();
+			editor.dispatch({ changes: { from: 1, insert: 'x' } });
+			expect(scan).not.toHaveBeenCalledWith('.cm-tw-text');
+
+			openSearchPanel(editor);
+			expect(matches()).toHaveLength(1);
+			query('');
+			expect(matches()).toHaveLength(0);
+			query('pear');
+			expect(matches()[0].textContent).toBe('pear');
+			query('[', true);
+			expect(matches()).toHaveLength(0);
+		} finally {
+			scan.mockRestore();
+			editor.destroy();
+		}
 	});
 
 	test('cells should render inline markdown when not focused', async () => {
