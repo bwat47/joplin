@@ -746,6 +746,18 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
+	test('navigating to a cell scrolls it into view', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
+		const first = await openCellByClick(editor, 0, 0);
+		const targetCell = cellElement(editor, 1, 0);
+		const scrollIntoView = jest.fn();
+		targetCell.scrollIntoView = scrollIntoView;
+
+		await pressKey(first, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+	});
+
 	test('a structural command should rebuild the table and reopen the target cell', async () => {
 		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
 		const container = editor.dom.querySelector('.cm-tw');

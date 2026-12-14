@@ -291,6 +291,7 @@ class CellEditorPlugin {
 		}
 
 		focus('cellEditor', editor);
+		this.mounted!.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 		this.forwardSelection(editor.state.selection.main);
 
 		// Navigation keys stay suppressed until the frame after the editor has focus.
