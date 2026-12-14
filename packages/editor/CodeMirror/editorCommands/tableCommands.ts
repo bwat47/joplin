@@ -182,6 +182,8 @@ export const tableDeleteRow = (view: EditorView): boolean => {
 
 	if (cell.row === 0) {
 		// Delete entire table when on header row
+		const source = getActiveCell(view.state) && findTableAt(view.state.doc, tableRange.from);
+		if (source) return replaceTable(view, source, null, null);
 		view.dispatch({
 			changes: { from: tableRange.from, to: tableRange.to, insert: '' },
 		});

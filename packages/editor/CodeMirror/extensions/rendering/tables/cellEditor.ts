@@ -13,6 +13,7 @@ import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, settleOpenEffect } from './activeCellState';
 import { closeCell, handleCellEnter, moveToAdjacentCell } from './cellCommands';
+import { historySelection } from './tableHistoryExtension';
 import { findTableAt, getCellRange } from './tableSource';
 import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
@@ -112,6 +113,9 @@ class CellEditorPlugin {
 	private mountAttempts = 0;
 	private pressed = false;
 	private destroyed = false;
+	private restoredSelection: EditorSelection | null = null;
+	private restoreRootFocus = false;
+	private backgroundRequest?: number;
 
 	public constructor(private view: EditorView) {}
 
@@ -119,6 +123,16 @@ class CellEditorPlugin {
 		const before = getActiveCell(update.startState);
 		const after = getActiveCell(update.state);
 		if (!before && !after) return;
+		for (const tr of update.transactions) {
+			if (tr.docChanged || tr.selection) this.restoredSelection = null;
+			if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) continue;
+			const doc = this.view.dom.ownerDocument;
+			const ownedFocus = this.view.dom.contains(doc.activeElement);
+			this.restoreRootFocus = ownedFocus && !after;
+			this.backgroundRequest = ownedFocus ? undefined : after?.pendingOpenId;
+			const selection = tr.effects.find(effect => effect.is(historySelection));
+			if (after && selection) this.restoredSelection = selection.value;
+		}
 		if (after?.pendingOpenId && after.pendingOpenId !== this.seenRequest) {
 			this.seenRequest = after.pendingOpenId;
 			this.focusAtRequest = this.view.dom.ownerDocument.activeElement;
@@ -168,8 +182,18 @@ class CellEditorPlugin {
 	}
 
 	private reconcile() {
+		const selection = this.restoredSelection;
+		this.restoredSelection = null;
+		if (selection && !selection.eq(this.view.state.selection)) {
+			this.view.dispatch({ selection, annotations: [cellSyncAnnotation.of(true), Transaction.addToHistory.of(false)] });
+		}
 		const session = getActiveCell(this.view.state);
 		if (this.mounted && (!session || !this.isMountedFor(session))) this.unmount();
+		const doc = this.view.dom.ownerDocument;
+		if (this.restoreRootFocus && !session && doc.activeElement === doc.body) {
+			focus('cellEditor', this.view);
+		}
+		this.restoreRootFocus = false;
 		if (!session) return;
 
 		if (!this.mounted) {
@@ -250,6 +274,10 @@ class CellEditorPlugin {
 
 	private completeOpen(requestId: number) {
 		this.focusedRequest = requestId;
+		if (requestId === this.backgroundRequest) {
+			this.view.dispatch({ effects: settleOpenEffect.of(requestId) });
+			return;
+		}
 		const editor = this.mounted!.editor;
 		const doc = this.view.dom.ownerDocument;
 		const active = doc.activeElement;

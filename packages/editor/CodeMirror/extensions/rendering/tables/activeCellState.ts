@@ -25,19 +25,9 @@ export const cellRangeEffect = StateEffect.define<{ from: number; to: number }>(
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
 // Marks whole-table replacements. Old ranges are never mapped through them.
-export const structuralTableEdit = Annotation.define<boolean>();
-
-// Distances from the opening pipe survive edits to earlier rows and distinguish
-// typed spaces from padding even when the Markdown itself is unchanged.
-interface CellLayout {
-	left: number;
-	length: number;
-}
-export const layoutEffect = StateEffect.define<{ id: number; before: CellLayout; after: CellLayout }>();
-
-export const hasCellLayout = (tr: Transaction, session: ActiveCellSession) => {
-	return tr.effects.some(effect => effect.is(layoutEffect) && effect.value.id === session.layoutId);
-};
+// A control can also identify the scroll target when no cell was being edited.
+export type StructuralEdit = boolean | { row: number; column: number };
+export const structuralTableEdit = Annotation.define<StructuralEdit>();
 
 const isLayout = (text: string) => /^[ \t]*$/.test(text);
 
@@ -56,17 +46,9 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction): ActiveC
 	const tableFrom = tr.changes.mapPos(session.tableFrom, 1, MapMode.TrackDel);
 	if (tableFrom === null) return null;
 
-	let layout: CellLayout | null = null;
 	let explicitRange: { from: number; to: number } | null = null;
 	for (const effect of tr.effects) {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
-		if (effect.is(layoutEffect) && effect.value.id === session.layoutId) layout = effect.value.after;
-	}
-	if (layout) {
-		const cell = findTableAt(tr.newDoc, tableFrom)?.ranges.rows[session.row]?.cells[session.column];
-		if (!cell) return null;
-		const from = cell.gapFrom + layout.left;
-		return { ...session, tableFrom, from, to: from + layout.length };
 	}
 	if (explicitRange) return { ...session, tableFrom, ...explicitRange };
 

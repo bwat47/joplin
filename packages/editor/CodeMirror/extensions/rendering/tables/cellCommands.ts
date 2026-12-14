@@ -14,6 +14,7 @@ export interface CellTarget {
 }
 
 let nextRequestId = 1;
+export const nextOpenId = () => nextRequestId++;
 
 // Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
 const handOffFocus = (view: EditorView) => {
@@ -26,7 +27,7 @@ const handOffFocus = (view: EditorView) => {
 const sessionFor = (table: TableSource, target: CellTarget): ActiveCellSession | null => {
 	const cell = getCellRange(table, target.row, target.column);
 	if (!cell) return null;
-	const id = nextRequestId++;
+	const id = nextOpenId();
 	return {
 		tableFrom: table.from,
 		row: target.row,
@@ -67,32 +68,35 @@ export const openCell = (view: EditorView, tableFrom: number, target: CellTarget
 };
 
 export const closeCell = (view: EditorView) => {
-	if (getActiveCell(view.state)) view.dispatch({ effects: closeCellEffect.of(null) });
+	if (!getActiveCell(view.state)) return;
+	handOffFocus(view);
+	view.dispatch({ effects: closeCellEffect.of(null) });
 };
 
 // Serializes once and activates `target`, resolved against the new text, in the same
 // transaction. A null table deletes it.
-export const replaceTable = (view: EditorView, source: TableSource, newTable: Table | null, target: CellTarget | null) => {
+export const replaceTable = (view: EditorView, source: TableSource, newTable: Table | null, target: CellTarget | null, origin?: CellTarget) => {
 	if (view.state.readOnly) return false;
 	const text = newTable ? serializeTable(newTable) : '';
 	// A blank line must separate the table from later text, or the parser absorbs it as rows.
 	const after = view.state.doc.sliceString(source.to, source.to + 2);
 	const insert = newTable && !after.startsWith('\n\n') ? `${text}\n` : text;
 
-	return replaceAndOpen(view, source, text, target, insert);
+	return replaceAndOpen(view, source, text, target, insert, origin);
 };
 
-const replaceAndOpen = (view: EditorView, source: TableSource, text: string, target: CellTarget | null, insert = text) => {
+const replaceAndOpen = (view: EditorView, source: TableSource, text: string, target: CellTarget | null, insert = text, origin?: CellTarget) => {
 	const ranges = resolveTableSource(text, source.from);
 	const session = ranges && target ? sessionFor({ from: source.from, to: source.from + text.length, text, ranges }, target) : null;
 	if (target && !session) return false;
 
 	handOffFocus(view);
+	if (!session) focus('cellCommands', view);
 	view.dispatch({
 		changes: { from: source.from, to: source.to, insert },
 		selection: session ? cursorFor(session, target?.offset) : undefined,
 		effects: session ? openCellEffect.of(session) : closeCellEffect.of(null),
-		annotations: [structuralTableEdit.of(true), isolateHistory.of('full')],
+		annotations: [structuralTableEdit.of(origin ?? target ?? true), isolateHistory.of('full')],
 		userEvent: 'input.table',
 		scrollIntoView: false,
 	});

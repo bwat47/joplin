@@ -3,7 +3,7 @@ import { EditorState, Range, StateField, Transaction } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
-import { activeCellField, hasCellLayout, structuralTableEdit } from './activeCellState';
+import { activeCellField, cellRangeEffect, structuralTableEdit } from './activeCellState';
 import { findTableAt, getTableEnd } from './tableSource';
 
 type CreateTableWidget = (text: string, state: EditorState, previous?: WidgetType, reuseActiveDOM?: boolean)=> WidgetType;
@@ -57,7 +57,8 @@ const activeDecoration = (decorations: DecorationSet, tr: Transaction, createWid
 		if (!inCell && !outsideTable) safe = false;
 	});
 	// Padding and delimiter changes leave the rendered cells intact, including on undo.
-	if (!safe && !hasCellLayout(tr, before)) return null;
+	const aligned = before.layoutId === after.layoutId && tr.effects.some(effect => effect.is(cellRangeEffect));
+	if (!safe && !aligned) return null;
 
 	const table = findTableAt(tr.state.doc, after.tableFrom);
 	if (!table) return null;

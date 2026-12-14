@@ -1,7 +1,6 @@
-import { invertedEffects } from '@codemirror/commands';
 import { ChangeSet, EditorSelection, EditorState } from '@codemirror/state';
 import alignColumn from '../../../utils/markdown/tableAlignment';
-import { getActiveCell, layoutEffect, mapSession, openCellEffect, structuralTableEdit } from './activeCellState';
+import { cellRangeEffect, getActiveCell, mapSession, openCellEffect, structuralTableEdit } from './activeCellState';
 import { findTableAt } from './tableSource';
 
 // Root commands and edits forwarded from the nested editor share this path. Append
@@ -37,24 +36,8 @@ const alignEdit = EditorState.transactionFilter.of(tr => {
 		sequential: true,
 		changes: padding,
 		selection: EditorSelection.single(selection.anchor + shift, selection.head + shift),
-		effects: layoutEffect.of({
-			id: session.layoutId,
-			before: { left: session.from - cell.gapFrom, length: session.to - session.from },
-			after: { left: leftPadding, length: active.to - active.from },
-		}),
+		effects: cellRangeEffect.of({ from, to: from + active.to - active.from }),
 	}];
 });
 
-// History bypasses transaction filters. Reverse grouped edits in the opposite order.
-const layoutHistory = invertedEffects.of(tr => {
-	const effects = [];
-	for (const effect of tr.effects) {
-		if (effect.is(layoutEffect)) {
-			const { id, before, after } = effect.value;
-			effects.push(layoutEffect.of({ id, before: after, after: before }));
-		}
-	}
-	return effects.reverse();
-});
-
-export default [alignEdit, layoutHistory];
+export default alignEdit;

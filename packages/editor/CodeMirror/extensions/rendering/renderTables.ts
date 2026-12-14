@@ -18,6 +18,7 @@ import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
 import { activeCellField, getActiveCell } from './tables/activeCellState';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
+import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin, getContainerFrom, tableContainerClass } from './tables/cellEditor';
 import { CellTarget, openCell, replaceTable } from './tables/cellCommands';
@@ -129,14 +130,14 @@ class TableWidget extends WidgetType {
 		};
 
 		// An edit returns null when it does not apply, or 'delete' to remove the table.
-		const applyStructuralEdit = (edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellTarget) | null) => {
+		const applyStructuralEdit = (origin: CellTarget, edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellTarget) | null) => {
 			const source = currentTableSource(view, container);
 			const current = source && parseTable(source.text);
 			const next = current && edit(current);
 			if (!source || !next) return;
 			restoreScrollAfterRebuild();
-			if (next === 'delete') replaceTable(view, source, null, null);
-			else replaceTable(view, source, next, target ? target(next) : null);
+			if (next === 'delete') replaceTable(view, source, null, null, origin);
+			else replaceTable(view, source, next, target ? target(next) : null, origin);
 		};
 
 		const hasOpenLinkModifier = (e: MouseEvent) => {
@@ -199,14 +200,14 @@ class TableWidget extends WidgetType {
 		// Focus the new column's header cell
 		const mkAddColBtn = (afterCol: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ac', 'Add column to the right', anchorCell, () => {
-				applyStructuralEdit(t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
+				applyStructuralEdit({ row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
 			});
 		};
 
 		// Focus the first cell of the new row
 		const mkAddRowBtn = (afterBodyIdx: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ar', 'Add row below', anchorCell, () => {
-				applyStructuralEdit(t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
+				applyStructuralEdit({ row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
 			});
 		};
 
@@ -294,7 +295,7 @@ class TableWidget extends WidgetType {
 			// Inserted and moved cells are opened. Deletions keep editing only if a cell was active.
 			const keepEditing = !!getActiveCell(view.state);
 			const edit = (change: (t: Table)=> Table | 'delete' | null, target: (t: Table)=> CellTarget, opensCell = true) => () => {
-				applyStructuralEdit(change, opensCell || keepEditing ? target : null);
+				applyStructuralEdit({ row: r, column: c }, change, opensCell || keepEditing ? target : null);
 			};
 
 			// Grouped into: insert, move, then delete, with dividers between.
@@ -689,6 +690,7 @@ const renderTables = (context: RenderedContentContext) => [
 	tableTheme,
 	activeCellField,
 	tableAlignmentExtension,
+	tableHistoryExtension,
 	tableDecorationField((text, state, previous, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM)),
 	cellEditorPlugin,
 	selectionHighlight,

@@ -2,16 +2,16 @@ import createEditorSettings from '../../../../testing/createEditorSettings';
 import editorSettingsExtension, { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection, EditorState, Extension } from '@codemirror/state';
-import { Command, EditorView } from '@codemirror/view';
+import { Command, EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
-import { history, redo, undo } from '@codemirror/commands';
+import { history, historyKeymap, redo, undo } from '@codemirror/commands';
 import visibleEditorText from '../../../testing/visibleEditorText';
 import createTestEditor from '../../../testing/createTestEditor';
 import renderTables from '../renderTables';
 import { getActiveCell } from './activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
-import { tableAddRow } from '../../../editorCommands/tableCommands';
+import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap, EditorSettings } from '../../../../types';
@@ -256,6 +256,11 @@ describe('cellEditor', () => {
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(cellEditor(editor)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+		await rootCommand(editor, redo);
+		expect(editor.state.doc.toString()).toBe(formatted);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 	});
 
 	const wideRowSource = '| a | b |\n|---|---|\n| x | y | extra |\n| 1 | 2 |';
@@ -534,7 +539,7 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(4).text).toBe('| z   |     |');
 	});
 
-	test('context menu and hover mutations should open the affected cell, and structural undo should end the session', async () => {
+	test('context menu and hover mutations should open the affected cell, and undo should restore the original cell', async () => {
 		const source = '| a   | b   |\n| --- | --- |\n| x   | y   |';
 		editor = await createEditor(source);
 		await openCellByClick(editor, 1, 1);
@@ -555,8 +560,8 @@ describe('cellEditor', () => {
 		await rootCommand(editor, undo);
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(cellEditor(editor)).toBeNull();
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 	});
 
 	test('formatting, cell switches and undo/redo should keep exact Markdown and padding', async () => {
@@ -590,9 +595,13 @@ describe('cellEditor', () => {
 
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.line(3).text).toBe('| abc | y   |');
-		expect(rendered()).toBe('abc');
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('abc');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		await rootCommand(editor, redo);
 		expect(editor.state.doc.line(3).text).toBe('| abcd | y   |');
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('abcd');
+		await pressKey(cellEditor(editor)!, 'Escape');
 		expect(rendered()).toBe('abcd');
 	});
 
@@ -695,25 +704,100 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + 3);
 	});
 
-	test('structural undo and redo should resolve the selection to the rendered cell', async () => {
-		editor = await createEditor('before\n\n| a   | b   |\n| --- | --- |\n| x   | y   |\n| z   | w   |');
-		await openCellByClick(editor, 1, 1);
-		tableAddRow(editor);
-		await flush();
-		// Moving the selection records the inserted cell's cursor in redo history.
-		await openCellByClick(editor, 2, 1);
+	test.each([
+		{ command: tableAddRow, row: 2, column: 0 },
+		{ command: tableAddColumn, row: 1, column: 2 },
+		{ command: tableDeleteRow, row: 1, column: 1 },
+		{ command: tableDeleteColumn, row: 1, column: 0 },
+	])('repeated keyboard undo and redo restore the selection and focus after $command', async ({ command, row, column }) => {
+		const source = 'before\n\n| a   | b   |\n| --- | --- |\n| x   | cat |\n| z   | w   |\n\nafter';
+		editor = await createEditor(source);
+		const nested = await openCellByClick(editor, 1, 1);
+		nested.dispatch({ selection: EditorSelection.range(2, 1) });
+		const original = editor.state.selection;
+		await rootCommand(editor, command);
+		const edited = editor.state.doc.toString();
+		const inserted = editor.state.selection;
+		expect(edited).not.toBe(source);
+		for (let i = 0; i < 3; i++) {
+			expect(cellEditor(editor)!.hasFocus).toBe(true);
+			await pressKey(cellEditor(editor)!, 'z', { ctrlKey: true });
+			expect(editor.state.doc.toString()).toBe(source);
+			expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+			expect(editor.state.selection.eq(original)).toBe(true);
+			expect(cellEditor(editor)!.state.selection.main).toMatchObject({ anchor: 2, head: 1 });
+			expect(cellEditor(editor)!.hasFocus).toBe(true);
+			await pressKey(cellEditor(editor)!, 'y', { ctrlKey: true });
+			expect(editor.state.doc.toString()).toBe(edited);
+			expect(getActiveCell(editor.state)).toMatchObject({ row, column });
+			expect(editor.state.selection.eq(inserted)).toBe(true);
+			expect(cellEditor(editor)!.hasFocus).toBe(true);
+		}
+	});
 
+	test('undo deletion of a whole table returns to its header and redo focuses the root', async () => {
+		editor = await createEditor('| a   | b   |\n| --- | --- |\n| x   | y   |');
+		await openCellByClick(editor, 0, 1);
+		await rootCommand(editor, tableDeleteRow);
+		expect(editor.state.doc.length).toBe(0);
+		expect(editor.hasFocus).toBe(true);
 		await rootCommand(editor, undo);
-		expect(getActiveCell(editor.state)).toBeNull();
-		const original = new DOMRect(100, 200, 80, 30);
-		jest.spyOn(cellElement(editor, 1, 1), 'getBoundingClientRect').mockReturnValue(original);
-		expect(editor.coordsAtPos(editor.state.selection.main.head)).toBe(original);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+		await pressKey(cellEditor(editor)!, 'y', { ctrlKey: true });
+		expect(editor.state.doc.length).toBe(0);
+		expect(editor.hasFocus).toBe(true);
+	});
 
-		await rootCommand(editor, redo);
+	test('a hover edit without an active cell keeps keyboard history working through the root', async () => {
+		const source = 'before\n\n| a   | b   |\n| --- | --- |\n| x   | y   |';
+		editor = await createEditor(source, true, true, {}, [keymap.of(historyKeymap)]);
+		cellElement(editor, 1, 0).querySelector('.cm-tw-ar')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		await flush();
+		await pressKey(cellEditor(editor)!, 'z', { ctrlKey: true });
+		expect(editor.state.doc.toString()).toBe(source);
+		expect(editor.hasFocus).toBe(true);
+		await pressKey(editor, 'y', { ctrlKey: true });
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+	});
+
+	test('undoing a note edit from a cell returns focus to the root', async () => {
+		const source = 'before\n\n| a   | b   |\n| --- | --- |\n| x   | y   |';
+		editor = await createEditor(source);
+		type(editor, 'test');
+		await pressKey(await openCellByClick(editor, 1, 1), 'z', { ctrlKey: true });
+		expect(editor.state.doc.toString()).toBe(source);
+		expect(editor.hasFocus).toBe(true);
 		expect(getActiveCell(editor.state)).toBeNull();
-		const inserted = new DOMRect(20, 230, 80, 30);
-		jest.spyOn(cellElement(editor, 2, 0), 'getBoundingClientRect').mockReturnValue(inserted);
-		expect(editor.coordsAtPos(editor.state.selection.main.head)).toBe(inserted);
+	});
+
+	test('moving a row and undoing restores the cell even after switching cells', async () => {
+		editor = await createEditor('| a   | b   |\n| --- | --- |\n| x   | y   |\n| z   | w   |');
+		await openCellByClick(editor, 1, 1);
+		cellElement(editor, 1, 1).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		const move = [...editor.dom.querySelectorAll('.cm-tw-ctx-item')].find(item => item.textContent.includes('Move row down'))!;
+		move.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		await flush();
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
+		await openCellByClick(editor, 0, 0);
+		await rootCommand(editor, undo);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
+		await rootCommand(editor, redo);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
+	});
+
+	test('history restores the edited cell without stealing focus from another field', async () => {
+		editor = await createEditor('| a   | b   |\n| --- | --- |\n| x   | y   |');
+		await openCellByClick(editor, 1, 1);
+		await rootCommand(editor, tableAddRow);
+		const input = document.body.appendChild(document.createElement('input'));
+		focus('cellEditor.test', input);
+		await rootCommand(editor, undo);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(document.activeElement).toBe(input);
 	});
 
 	test('rendered cell coordinates should respect escaped pipes, padding and the delimiter row', async () => {
