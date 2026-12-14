@@ -444,7 +444,11 @@ const tableTheme = EditorView.theme({
 	[`& .${CELL}`]: {
 		border: '1px solid var(--joplin-divider-color, #ddd)',
 		padding: '6px 10px',
-		minWidth: '50px',
+		// Narrow columns wrap down to this width, then the table scrolls horizontally instead.
+		minWidth: '5em',
+		// The root editor's line wrapping lets text break inside words, which would let columns collapse.
+		wordBreak: 'normal',
+		overflowWrap: 'normal',
 		verticalAlign: 'top',
 		lineHeight: '1.5',
 		fontSize: 'inherit',
@@ -452,11 +456,11 @@ const tableTheme = EditorView.theme({
 		position: 'relative', // anchor for + buttons
 	},
 	// Keep empty cells clickable and preserve whitespace in rendered Markdown.
+	// Matches the nested editor's lineWrapping white-space so text wraps the same when a cell opens.
 	'& .cm-tw-text': {
 		minHeight: '1.2em',
 		cursor: 'text',
-		whiteSpace: 'pre-wrap',
-		wordBreak: 'break-word',
+		whiteSpace: 'break-spaces',
 	},
 	// Highlight the cell while its nested editor has focus.
 	[`& .${CELL}:focus-within`]: {

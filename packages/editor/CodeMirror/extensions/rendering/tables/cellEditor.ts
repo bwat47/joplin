@@ -62,6 +62,8 @@ const cellEditorTheme = EditorView.theme({
 	'&.cm-focused': { outline: 'none' },
 	'& .cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
 	'& .cm-content': { minHeight: '1.2em' },
+	// Let revealed link destinations wrap without widening the column.
+	'& .tok-url': { overflowWrap: 'anywhere' },
 });
 
 // Registered on the root editor: its theme (content padding, max width) and drawSelection's
@@ -81,6 +83,9 @@ const rootTheme = EditorView.baseTheme({
 		fontSize: 'inherit !important',
 		fontFamily: 'inherit !important',
 		lineHeight: 'inherit !important',
+		// Override lineWrapping's breaking so text wraps exactly as it does in the rendered cell.
+		wordBreak: 'normal !important',
+		overflowWrap: 'normal !important',
 	},
 	[`${nestedSelector} .cm-line`]: {
 		padding: '0 !important',
