@@ -1,16 +1,17 @@
 import { Compartment, EditorSelection, EditorState, Transaction, TransactionSpec } from '@codemirror/state';
 import { history, redo, undo } from '@codemirror/commands';
-import { activeCellField, ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
-import { findTableAt, getCellRange } from './tableSource';
+import { activeCellField, ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
+import { readTableSource } from './tableSource';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 
 const readOnly = new Compartment();
 const createState = (doc: string) => EditorState.create({ doc, extensions: [activeCellField, history(), readOnly.of([])] });
 
 const openAt = (state: EditorState, row: number, column: number, tableFrom = 0) => {
-	const cell = getCellRange(findTableAt(state.doc, tableFrom)!, row, column);
+	const tableTo = state.doc.line(state.doc.lineAt(tableFrom).number + 2).to;
+	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
 	if (!cell) throw new Error('No such cell');
-	const session: ActiveCellSession = { tableFrom, row, column, layoutId: 1, from: cell.contentFrom, to: cell.contentTo };
+	const session: ActiveCellSession = { tableFrom, tableTo, row, column, layoutId: 1, from: cell.contentFrom, to: cell.contentTo };
 	return state.update({ effects: openCellEffect.of(session), selection: EditorSelection.cursor(cell.contentTo) }).state;
 };
 
@@ -97,10 +98,19 @@ describe('activeCellState', () => {
 		expect(state.selection.main.head).toBe(getActiveCell(state)!.to);
 	});
 
+	test('the mapped active table remains available without a syntax tree', () => {
+		let state = openAt(createState('| a | b |\n|---|---|\n| x | y |\n# heading | more'), 1, 0);
+		state = typeAt(state, getActiveCell(state)!.to, 'longer');
+		const source = tableSourceAt(state, state.selection.main.head);
+		expect(source?.to).toBe(state.doc.line(3).to);
+		expect(source?.rows).toHaveLength(2);
+		expect(tableSourceAt(state, state.doc.line(4).from)).toBeNull();
+	});
+
 	test('edits before the table should map the session', () => {
 		let state = openAt(createState('Intro\n\n| a | b |\n|---|---|\n| x | y |'), 1, 1, 7);
 		state = apply(state, { changes: { from: 0, insert: 'More ' } });
-		expect(getActiveCell(state)).toMatchObject({ tableFrom: 12, row: 1, column: 1 });
+		expect(getActiveCell(state)).toMatchObject({ tableFrom: 12, tableTo: state.doc.length, row: 1, column: 1 });
 		expect(cellText(state)).toBe('y');
 	});
 

@@ -79,6 +79,44 @@ describe('cellEditor', () => {
 		document.body.innerHTML = '';
 	});
 
+	test.each(['Next paragraph', 'Escaped \\| pipe', 'Text | more', 'Text |\n| later | row |', '# Heading | more', '- List | item', 'Paragraph\nmore | text'])(
+		'opening and editing a table preserves the following block "%s"', async following => {
+			const table = '| a | b |\n|---|---|\n| x | y |';
+			editor = await createEditor(`Intro\n\n${table}\n${following}`);
+			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
+			const nested = await openCellByClick(editor, 1, 0);
+			expect(editor.state.doc.toString()).toBe(`Intro\n\n${serializeTable(parseTable(table)!)}\n\n${following}`);
+			type(nested, 'longer');
+			expect(getActiveCell(editor.state)?.tableTo).toBe(editor.state.doc.line(5).to);
+			await rootCommand(editor, tableAddRow);
+			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(3);
+			expect(editor.state.doc.sliceString(editor.state.doc.line(6).to)).toBe(`\n\n${following}`);
+		},
+	);
+
+	test('typing below the table leaves the input and selection outside the widget', async () => {
+		const doc = '| a | b |\n|---|---|\n| x | y |\n';
+		editor = await createEditor(doc);
+		editor.dispatch({ selection: { anchor: doc.length } });
+		editor.dispatch({ ...editor.state.replaceSelection('あ'), userEvent: 'input.type.compose' });
+		expect(editor.state.doc.toString()).toBe(`${doc}あ`);
+		expect(editor.state.selection.main.head).toBe(doc.length + 1);
+		type(editor, ' |');
+		expect(editor.state.doc.toString()).toBe(`${doc}あ |`);
+		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
+		expect(tableAddRow(editor)).toBe(false);
+	});
+
+	test('a leading pipe after indentation still extends the table', async () => {
+		const doc = '  | a | b |\n|---|---|\n';
+		editor = await createEditor(doc);
+		editor.dispatch({ selection: { anchor: doc.length } });
+		type(editor, '  | x | y');
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
+		expect(cellElement(editor, 1, 1).textContent).toBe('y');
+	});
+
 	test('opening a cell should normalize the table and show its raw Markdown', async () => {
 		const source = '| **bold** | b |\n|----------|---|\n| x        | y |';
 		editor = await createEditor(source);
@@ -632,7 +670,8 @@ describe('cellEditor', () => {
 	});
 
 	test('arrow keys from the root editor enter an adjacent table', async () => {
-		editor = await createEditor('before\n| a | b |\n|---|---|\n| x | y |\nafter');
+		// Already normalized, so entry does not insert a blank line before 'after'.
+		editor = await createEditor('before\n| a   | b   |\n| --- | --- |\n| x   | y   |\nafter');
 		focus('cellEditor.test', editor);
 
 		// ArrowRight in the middle of the line above does not enter the table.

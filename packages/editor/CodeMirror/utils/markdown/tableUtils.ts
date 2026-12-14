@@ -60,7 +60,10 @@ interface RowSourceRange {
 	cells: CellSourceRange[];
 }
 
-export interface TableSourceRanges {
+export interface TableSource {
+	from: number;
+	to: number;
+	text: string;
 	// Row 0 is the header. The delimiter row is skipped.
 	rows: RowSourceRange[];
 	delimiter: RowSourceRange;
@@ -109,7 +112,7 @@ const splitRowSource = (line: string, offset: number) => {
 };
 
 // Resolves source ranges for every cell of a table whose text starts at `offset`.
-export const resolveTableSource = (text: string, offset = 0): TableSourceRanges | null => {
+export const resolveTableSource = (text: string, offset = 0): TableSource | null => {
 	const rows: RowSourceRange[] = [];
 	let lineFrom = offset;
 	let delimiter: RowSourceRange | null = null;
@@ -131,7 +134,28 @@ export const resolveTableSource = (text: string, offset = 0): TableSourceRanges 
 		}
 		lineFrom = lineTo + 1;
 	}
-	return delimiter ? { rows, columnCount, delimiter } : null;
+	return delimiter ? { from: offset, to: offset + text.length, text, rows, columnCount, delimiter } : null;
+};
+
+// Return null before the first cell. Moving past the last cell targets the start
+// of the next row so the caller can append it or exit the table.
+export const adjacentCell = (cell: { row: number; column: number }, columnCount: number, direction: 1 | -1) => {
+	const index = cell.row * columnCount + cell.column + direction;
+	if (index < 0) return null;
+	return { row: Math.floor(index / columnCount), column: index % columnCount };
+};
+
+// Positions are absolute. A cursor on a separating pipe belongs to the preceding cell.
+export const cellAtPosition = (source: TableSource, pos: number, delimiterRow: 'ignore' | 'header' = 'ignore') => {
+	const containsPosition = (line: RowSourceRange) => pos >= line.lineFrom && pos <= line.lineTo;
+	const inDelimiter = containsPosition(source.delimiter);
+	if (inDelimiter && delimiterRow === 'ignore') return null;
+
+	const row = inDelimiter ? 0 : source.rows.findIndex(containsPosition);
+	if (row < 0) return null;
+	const { cells } = inDelimiter ? source.delimiter : source.rows[row];
+	const column = cells.findIndex(cell => pos <= cell.gapTo);
+	return { row, column: column < 0 ? cells.length - 1 : column };
 };
 
 // Unescaped pipes would split the cell when written to the Markdown source.
@@ -173,19 +197,23 @@ const isDelimiterRow = (line: string): boolean => {
 //   |---------|---------|
 //   | Cell1   | Cell2   |
 export const parseTable = (text: string): Table | null => {
-	const ranges = resolveTableSource(text);
-	if (!ranges) return null;
+	const source = resolveTableSource(text);
+	return source && tableFromSource(source);
+};
+
+export const tableFromSource = (source: TableSource): Table => {
+	const { text, from, rows, columnCount, delimiter } = source;
 
 	// Pad the rendered table to its widest row without changing the source until
 	// the user edits it. Extra body cells get empty headers and default alignment.
-	const content = (cell: CellSourceRange) => text.slice(cell.contentFrom, cell.contentTo);
-	const [header, ...body] = ranges.rows.map(row => {
+	const content = (cell: CellSourceRange) => text.slice(cell.contentFrom - from, cell.contentTo - from);
+	const [header, ...body] = rows.map(row => {
 		const cells = row.cells.map(cell => ({ content: content(cell) }));
-		while (cells.length < ranges.columnCount) cells.push({ content: '' });
+		while (cells.length < columnCount) cells.push({ content: '' });
 		return { cells };
 	});
-	const alignments = ranges.delimiter.cells.map(cell => parseAlignment(content(cell)));
-	while (alignments.length < ranges.columnCount) alignments.push(ColumnAlignment.None);
+	const alignments = delimiter.cells.map(cell => parseAlignment(content(cell)));
+	while (alignments.length < columnCount) alignments.push(ColumnAlignment.None);
 	return { header, alignments, body };
 };
 

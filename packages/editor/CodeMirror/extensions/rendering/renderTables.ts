@@ -8,7 +8,7 @@
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
 import {
-	parseTable, resolveTableSource, TableSourceRanges,
+	cellAtPosition, tableFromSource, TableSource,
 	addRow, addColumn, deleteRow, deleteColumn,
 	swapRows, swapColumns,
 	Table,
@@ -16,13 +16,12 @@ import {
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
-import { activeCellField, getActiveCell } from './tables/activeCellState';
+import { activeCellField, getActiveCell, tableRangeAt, tableSourceAt } from './tables/activeCellState';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin, getContainerFrom, tableContainerClass } from './tables/cellEditor';
 import { CellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
-import { findTableAt } from './tables/tableSource';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 // Short class name prefix
@@ -36,16 +35,15 @@ const heightObservers = new WeakMap<HTMLElement, ResizeObserver>();
 // The widget DOM is reused while its table is edited, so handlers resolve the current source
 // at event time instead of capturing positions or a table snapshot.
 const currentTableSource = (view: EditorView, container: Element) => {
-	return findTableAt(view.state.doc, getContainerFrom(view, container));
+	return tableSourceAt(view.state, getContainerFrom(view, container));
 };
 
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
 	private readonly measurement: { height: number };
-	private sourceRanges?: TableSourceRanges | null;
 
 	public constructor(
-		private tableText: string,
+		private source: TableSource,
 		private context: RenderedContentContext,
 		private readOnly: boolean,
 		private settings: EditorSettings | null,
@@ -58,7 +56,7 @@ class TableWidget extends WidgetType {
 
 	public eq(other: TableWidget) {
 		// Syntax options and theme classes are part of the rendered DOM.
-		return this.tableText === other.tableText && this.readOnly === other.readOnly && this.settings === other.settings;
+		return this.source.text === other.source.text && this.readOnly === other.readOnly && this.settings === other.settings;
 	}
 
 	public updateDOM(dom: HTMLElement) {
@@ -80,17 +78,13 @@ class TableWidget extends WidgetType {
 		const caret = activeCellCoords(dom, pos, side);
 		if (caret) return caret;
 
-		if (this.sourceRanges === undefined) this.sourceRanges = resolveTableSource(this.tableText);
-		if (!this.sourceRanges) return null;
-		const { rows, delimiter } = this.sourceRanges;
 		// The Markdown delimiter has no DOM row. Use the corresponding header cell.
-		const inDelimiter = pos >= delimiter.lineFrom && pos <= delimiter.lineTo;
-		const row = inDelimiter ? 0 : rows.findIndex(r => pos >= r.lineFrom && pos <= r.lineTo);
-		if (row < 0) return null;
-		const { cells } = inDelimiter ? delimiter : rows[row];
-		const column = cells.findIndex(cell => pos <= cell.gapTo);
+		// `this.source.from` may be stale on a reused widget, but it matches the offset
+		// baked into `this.source.rows`, so adding the widget-relative `pos` cancels it out.
+		const location = cellAtPosition(this.source, this.source.from + pos, 'header');
+		if (!location) return null;
 		const table = dom.querySelector('table');
-		const cell = table?.rows[row]?.cells[column < 0 ? cells.length - 1 : column];
+		const cell = table?.rows[location.row]?.cells[location.column];
 		return cell?.getBoundingClientRect() ?? null;
 	}
 
@@ -100,13 +94,7 @@ class TableWidget extends WidgetType {
 		const doc = view.dom.ownerDocument;
 		const win = doc.defaultView!;
 
-		const table = parseTable(this.tableText);
-		if (!table) {
-			const pre = doc.createElement('pre');
-			pre.textContent = this.tableText;
-			return pre;
-		}
-
+		const table = tableFromSource(this.source);
 		const numCols = table.header.cells.length;
 		const numBodyRows = table.body.length;
 		const allCells: HTMLElement[][] = [];
@@ -132,7 +120,7 @@ class TableWidget extends WidgetType {
 		// An edit returns null when it does not apply, or 'delete' to remove the table.
 		const applyStructuralEdit = (origin: CellTarget, edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellTarget) | null) => {
 			const source = currentTableSource(view, container);
-			const current = source && parseTable(source.text);
+			const current = source && tableFromSource(source);
 			const next = current && edit(current);
 			if (!source || !next) return;
 			restoreScrollAfterRebuild();
@@ -167,7 +155,8 @@ class TableWidget extends WidgetType {
 					if (hasOpenLinkModifier(e) && target.closest('a[href]')) return;
 					e.preventDefault();
 					const offset = cellOffsetAtPoint(textDiv, e.clientX, e.clientY);
-					openCell(view, getContainerFrom(view, container), { row: r, column: c, offset });
+					const source = currentTableSource(view, container);
+					if (source) openCell(view, source, { row: r, column: c, offset });
 				};
 				el.oncontextmenu = (e) => showCtx(e, r, c);
 			}
@@ -287,10 +276,10 @@ class TableWidget extends WidgetType {
 			const _ = (text: string) => view.state.phrase(text);
 
 			// Dimensions come from the current source, not the snapshot this widget was built from.
-			const current = parseTable(currentTableSource(view, container)?.text ?? '');
+			const current = currentTableSource(view, container);
 			if (!current) return;
-			const cols = current.header.cells.length;
-			const bodyRows = current.body.length;
+			const cols = current.columnCount;
+			const bodyRows = current.rows.length - 1;
 
 			// Inserted and moved cells are opened. Deletions keep editing only if a cell was active.
 			const keepEditing = !!getActiveCell(view.state);
@@ -610,7 +599,7 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 		const sel = view.state.selection.main;
 		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
 		for (const c of containers) {
-			const range = currentTableSource(view, c);
+			const range = tableRangeAt(view.state, getContainerFrom(view, c));
 			if (!range) continue;
 			const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
 			c.classList.toggle('cm-tw-selected', covered);
@@ -659,7 +648,7 @@ const searchHighlight = ViewPlugin.fromClass(class {
 		const sel = view.state.selection.main;
 		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
 		for (const container of containers) {
-			const range = currentTableSource(view, container);
+			const range = tableRangeAt(view.state, getContainerFrom(view, container));
 			const selInTable = !!range && sel.from >= range.from && sel.to <= range.to;
 			let firstMatch: HTMLElement | null = null;
 			const cells = container.querySelectorAll<HTMLElement>('.cm-tw-text');
@@ -681,7 +670,7 @@ const searchHighlight = ViewPlugin.fromClass(class {
 
 // ===================== EXTENSION =====================
 const renderTables = (context: RenderedContentContext) => {
-	const decorations = tableDecorationField((text, state, previous, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
+	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
 	return [
 		tableTheme,
 		activeCellField,

@@ -2,29 +2,32 @@ import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/v
 import { EditorState, Range, StateField, Transaction } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { resolveTableSource } from '../../../utils/markdown/tableUtils';
-import { activeCellField, cellRangeEffect, structuralTableEdit } from './activeCellState';
-import { findTableAt, getTableEnd } from './tableSource';
+import { TableSource } from '../../../utils/markdown/tableUtils';
+import { getActiveCell, cellRangeEffect, structuralTableEdit } from './activeCellState';
+import { getTableRange, readActiveTable, readTableSource } from './tableSource';
 
-type CreateTableWidget = (text: string, state: EditorState, previous?: WidgetType, reuseActiveDOM?: boolean)=> WidgetType;
+type CreateTableWidget = (source: TableSource, state: EditorState, previous?: WidgetType, reuseActiveDOM?: boolean)=> WidgetType;
 
-const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet = Decoration.none, active: Range<Decoration> | null = null) => {
-	// The text-based active range also covers parser lag.
-	const ranges: Range<Decoration>[] = active ? [active] : [];
+const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet = Decoration.none, reuseActiveDOM = false) => {
+	const ranges: Range<Decoration>[] = [];
+	const addTable = (source: TableSource, reuseDOM = false) => {
+		// Even a whole-table replacement can reuse the previous measurement.
+		const old = findDecorationAt(previous, source.from);
+		const widget = createWidget(source, state, old?.value.spec.widget, reuseDOM);
+		ranges.push(Decoration.replace({ widget, block: true }).range(source.from, source.to));
+	};
+
+	// The mapped range remains available while the parser catches up.
+	const session = getActiveCell(state);
+	const active = session && readActiveTable(state.doc, session);
+	if (active) addTable(active, reuseActiveDOM);
 	syntaxTree(state).iterate({
 		enter: node => {
-			if (node.name !== 'TableHeader') return true;
-			const headerLine = state.doc.lineAt(node.from);
-			const to = getTableEnd(state.doc, headerLine);
-			if (active && headerLine.from <= active.to && to >= active.from) return false;
-			const text = state.doc.sliceString(headerLine.from, to);
-			if (resolveTableSource(text)) {
-				// Normalizing a table replaces its entire source, but its mapped block
-				// still starts here. Carry its measurement through the DOM rebuild.
-				const old = findDecorationAt(previous, headerLine.from);
-				const widget = createWidget(text, state, old?.value.spec.widget);
-				ranges.push(Decoration.replace({ widget, block: true }).range(headerLine.from, to));
-			}
+			if (node.name !== 'Table') return true;
+			if (active && node.from <= active.to && node.to >= active.from) return false;
+			const range = getTableRange(state, node.node);
+			const source = range && readTableSource(state.doc, range);
+			if (source) addTable(source);
 			return false;
 		},
 	});
@@ -41,31 +44,20 @@ const findDecorationAt = (decorations: DecorationSet, from: number) => {
 
 // The active table keeps its DOM (and the focused cell editor inside it) when every change
 // is inside the active cell or entirely outside the table.
-const activeDecoration = (decorations: DecorationSet, tr: Transaction, createWidget: CreateTableWidget) => {
-	const before = tr.startState.field(activeCellField, false);
-	const after = tr.state.field(activeCellField, false);
-	if (!before || !after || tr.annotation(structuralTableEdit)) return null;
-	if (tr.startState.readOnly !== tr.state.readOnly) return null;
-	if (tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return null;
-
-	const old = findDecorationAt(decorations, before.tableFrom);
-	if (!old) return null;
+const canReuseActiveDOM = (tr: Transaction) => {
+	const before = getActiveCell(tr.startState);
+	const after = getActiveCell(tr.state);
+	if (!before || !after || tr.annotation(structuralTableEdit)) return false;
+	if (tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
 	let safe = true;
 	tr.changes.iterChangedRanges((fromA, toA) => {
 		const inCell = fromA >= before.from && toA <= before.to;
-		const outsideTable = toA < old.from || fromA > old.to;
+		const outsideTable = toA < before.tableFrom || fromA > before.tableTo;
 		if (!inCell && !outsideTable) safe = false;
 	});
 	// Padding and delimiter changes leave the rendered cells intact, including on undo.
 	const aligned = before.layoutId === after.layoutId && tr.effects.some(effect => effect.is(cellRangeEffect));
-	if (!safe && !aligned) return null;
-
-	const table = findTableAt(tr.state.doc, after.tableFrom);
-	if (!table) return null;
-	// Keep the focused DOM, but give CodeMirror the current text for equality checks.
-	// Reusing the original widget would make undo to its initial text look unchanged.
-	const widget = createWidget(table.text, tr.state, old.value.spec.widget, true);
-	return Decoration.replace({ widget, block: true }).range(table.from, table.to);
+	return safe || aligned;
 };
 
 const tableDecorationField = (createWidget: CreateTableWidget) => {
@@ -77,7 +69,7 @@ const tableDecorationField = (createWidget: CreateTableWidget) => {
 			const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
 			if (!tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
 
-			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeDecoration(decorations, tr, createWidget));
+			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), canReuseActiveDOM(tr));
 		},
 		provide: f => [
 			EditorView.decorations.from(f),

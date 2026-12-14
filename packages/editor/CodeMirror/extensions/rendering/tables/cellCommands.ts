@@ -1,10 +1,10 @@
-import { EditorSelection, StateField } from '@codemirror/state';
+import { EditorSelection, EditorState, StateField, Text } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
 import { DecorationSet, EditorView } from '@codemirror/view';
 import { blur, focus } from '@joplin/lib/utils/focusHandler';
-import { addRow, parseTable, resolveTableSource, serializeTable, Table } from '../../../utils/markdown/tableUtils';
+import { addRow, adjacentCell, tableFromSource, TableSource, resolveTableSource, serializeTable, Table } from '../../../utils/markdown/tableUtils';
 import { ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
-import { findTableAt, getCellRange, TableSource } from './tableSource';
+import { readActiveTable, readTableSource } from './tableSource';
 
 export interface CellTarget {
 	row: number;
@@ -25,11 +25,12 @@ const handOffFocus = (view: EditorView) => {
 };
 
 const sessionFor = (table: TableSource, target: CellTarget): ActiveCellSession | null => {
-	const cell = getCellRange(table, target.row, target.column);
+	const cell = table.rows[target.row]?.cells[target.column];
 	if (!cell) return null;
 	const id = nextOpenId();
 	return {
 		tableFrom: table.from,
+		tableTo: table.to,
 		row: target.row,
 		column: target.column,
 		from: cell.contentFrom,
@@ -43,16 +44,13 @@ const cursorFor = ({ from, to }: ActiveCellSession, offset?: number) => {
 	return EditorSelection.cursor(offset === undefined ? to : Math.min(from + offset, to));
 };
 
-export const openCell = (view: EditorView, tableFrom: number, target: CellTarget) => {
+export const openCell = (view: EditorView, table: TableSource, target: CellTarget) => {
 	if (view.state.readOnly) return false;
-	const table = findTableAt(view.state.doc, tableFrom);
-	if (!table) return false;
 
-	if (getActiveCell(view.state)?.tableFrom !== tableFrom) {
-		const parsed = parseTable(table.text);
-		if (!parsed) return false;
-		const text = serializeTable(parsed);
-		if (text !== table.text) return replaceAndOpen(view, table, text, target);
+	if (getActiveCell(view.state)?.tableFrom !== table.from) {
+		// Only separate following text when normalizing, so entering a clean table never edits the note.
+		const { text, insert } = serializeReplacement(view.state.doc, table, tableFromSource(table));
+		if (text !== table.text) return replaceAndOpen(view, table, text, target, insert);
 	}
 	const session = sessionFor(table, target);
 	if (!session) return false;
@@ -78,13 +76,11 @@ export const closeCell = (view: EditorView) => {
 
 export const exitTable = (view: EditorView, side: 'before' | 'after') => {
 	const session = getActiveCell(view.state);
-	const table = session && findTableAt(view.state.doc, session.tableFrom);
-	if (!session || !table) return false;
+	if (!session) return false;
+	if (side === 'before' && session.tableFrom === 0) return true;
+	if (side === 'after' && session.tableTo >= view.state.doc.length) return true;
 
-	if (side === 'before' && table.from === 0) return true;
-	if (side === 'after' && table.to >= view.state.doc.length) return true;
-
-	const pos = side === 'before' ? table.from - 1 : table.to + 1;
+	const pos = side === 'before' ? session.tableFrom - 1 : session.tableTo + 1;
 	handOffFocus(view);
 	view.dispatch({
 		selection: EditorSelection.cursor(pos),
@@ -94,21 +90,26 @@ export const exitTable = (view: EditorView, side: 'before' | 'after') => {
 	return true;
 };
 
+// `insert` may add a trailing newline after `text`, the serialized table. A null table deletes it.
+export const serializeReplacement = (doc: Text, source: TableSource, newTable: Table | null) => {
+	const text = newTable ? serializeTable(newTable) : '';
+	// A blank line must separate the table from later text, or the parser absorbs it as rows.
+	const next = source.to < doc.length ? doc.lineAt(source.to + 1) : null;
+	const insert = newTable && next && /\S/.test(next.text) ? `${text}\n` : text;
+	return { text, insert };
+};
+
 // Serializes once and activates `target`, resolved against the new text, in the same
 // transaction. A null table deletes it.
 export const replaceTable = (view: EditorView, source: TableSource, newTable: Table | null, target: CellTarget | null, origin?: CellTarget) => {
 	if (view.state.readOnly) return false;
-	const text = newTable ? serializeTable(newTable) : '';
-	// A blank line must separate the table from later text, or the parser absorbs it as rows.
-	const after = view.state.doc.sliceString(source.to, source.to + 2);
-	const insert = newTable && !after.startsWith('\n\n') ? `${text}\n` : text;
-
+	const { text, insert } = serializeReplacement(view.state.doc, source, newTable);
 	return replaceAndOpen(view, source, text, target, insert, origin);
 };
 
 const replaceAndOpen = (view: EditorView, source: TableSource, text: string, target: CellTarget | null, insert = text, origin?: CellTarget) => {
 	const ranges = resolveTableSource(text, source.from);
-	const session = ranges && target ? sessionFor({ from: source.from, to: source.from + text.length, text, ranges }, target) : null;
+	const session = ranges && target ? sessionFor(ranges, target) : null;
 	if (target && !session) return false;
 
 	handOffFocus(view);
@@ -124,33 +125,38 @@ const replaceAndOpen = (view: EditorView, source: TableSource, text: string, tar
 	return true;
 };
 
+const openCellOrAppendRow = (view: EditorView, table: TableSource, target: CellTarget) => {
+	if (target.row < table.rows.length) return openCell(view, table, target);
+
+	const parsed = tableFromSource(table);
+	return replaceTable(view, table, addRow(parsed, parsed.body.length - 1), target);
+};
+
+const getActiveTable = (state: EditorState) => {
+	const session = getActiveCell(state);
+	const table = session && readActiveTable(state.doc, session);
+	return session && table ? { session, table } : null;
+};
+
 // Tab and Shift+Tab move between cells. Tab past the last cell adds a row.
 export const moveToAdjacentCell = (view: EditorView, direction: 1 | -1) => {
-	const session = getActiveCell(view.state);
-	const table = session && findTableAt(view.state.doc, session.tableFrom);
-	if (!session || !table) return false;
+	const active = getActiveTable(view.state);
+	if (!active) return false;
+	const { session, table } = active;
 
-	const columns = table.ranges.columnCount;
-	const index = session.row * columns + session.column + direction;
-	if (index < 0) return true;
-	const target = { row: Math.floor(index / columns), column: index % columns };
-	if (target.row < table.ranges.rows.length) return openCell(view, table.from, target);
-
-	const parsed = parseTable(table.text);
-	return !!parsed && replaceTable(view, table, addRow(parsed, parsed.body.length - 1), target);
+	const target = adjacentCell(session, table.columnCount, direction);
+	if (!target) return true;
+	return openCellOrAppendRow(view, table, target);
 };
 
 // Enter moves down to the cell in the same column, adding a new row on the last row.
 export const handleCellEnter = (view: EditorView) => {
-	const session = getActiveCell(view.state);
-	const table = session && findTableAt(view.state.doc, session.tableFrom);
-	if (!session || !table) return false;
+	const active = getActiveTable(view.state);
+	if (!active) return false;
+	const { session, table } = active;
 
 	const target = { row: session.row + 1, column: session.column };
-	if (target.row < table.ranges.rows.length) return openCell(view, table.from, target);
-
-	const parsed = parseTable(table.text);
-	return !!parsed && replaceTable(view, table, addRow(parsed, parsed.body.length - 1), target);
+	return openCellOrAppendRow(view, table, target);
 };
 
 // ArrowLeft/ArrowRight at cell boundaries move to the previous/next cell in reading order,
@@ -161,21 +167,15 @@ export const moveCellHorizontally = (root: EditorView, nested: EditorView, direc
 	if (direction === -1 && sel.head > 0) return false;
 	if (direction === 1 && sel.head < nested.state.doc.length) return false;
 
-	const session = getActiveCell(root.state);
-	const table = session && findTableAt(root.state.doc, session.tableFrom);
-	if (!session || !table) return false;
+	const active = getActiveTable(root.state);
+	if (!active) return false;
+	const { session, table } = active;
 
-	const columns = table.ranges.columnCount;
-	const totalCells = table.ranges.rows.length * columns;
-	const index = session.row * columns + session.column + direction;
-	if (index < 0) return exitTable(root, 'before');
-	if (index >= totalCells) return exitTable(root, 'after');
+	const target = adjacentCell(session, table.columnCount, direction);
+	if (!target) return exitTable(root, 'before');
+	if (target.row >= table.rows.length) return exitTable(root, 'after');
 
-	return openCell(root, table.from, {
-		row: Math.floor(index / columns),
-		column: index % columns,
-		offset: direction === 1 ? 0 : undefined,
-	});
+	return openCell(root, table, { ...target, offset: direction === 1 ? 0 : undefined });
 };
 
 // ArrowUp/ArrowDown on the first/last visual line move to the cell above/below in the same
@@ -188,15 +188,15 @@ export const moveCellVertically = (root: EditorView, nested: EditorView, directi
 		: nested.moveToLineBoundary(sel, true, true).head === nested.state.doc.length;
 	if (!atBoundary) return false;
 
-	const session = getActiveCell(root.state);
-	const table = session && findTableAt(root.state.doc, session.tableFrom);
-	if (!session || !table) return false;
+	const active = getActiveTable(root.state);
+	if (!active) return false;
+	const { session, table } = active;
 
 	const targetRow = session.row + direction;
 	if (targetRow < 0) return exitTable(root, 'before');
-	if (targetRow >= table.ranges.rows.length) return exitTable(root, 'after');
+	if (targetRow >= table.rows.length) return exitTable(root, 'after');
 
-	return openCell(root, table.from, { row: targetRow, column: session.column });
+	return openCell(root, table, { row: targetRow, column: session.column });
 };
 
 type TableEntryDirection = 'left' | 'right' | 'up' | 'down';
@@ -243,11 +243,11 @@ export const enterTable = (view: EditorView, tableDecorations: StateField<Decora
 	}
 
 	if (!match) return false;
-	const table = findTableAt(view.state.doc, match.from);
+	const table = readTableSource(view.state.doc, match);
 	if (!table) return false;
 
 	const target: CellTarget = enteringForward
 		? { row: 0, column: 0, offset: 0 }
-		: { row: table.ranges.rows.length - 1, column: table.ranges.columnCount - 1 };
-	return openCell(view, table.from, target);
+		: { row: table.rows.length - 1, column: table.columnCount - 1 };
+	return openCell(view, table, target);
 };

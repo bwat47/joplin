@@ -1,4 +1,4 @@
-import { buildDelimiter, cellPadding, parseAlignment, TableSourceRanges } from './tableUtils';
+import { buildDelimiter, cellPadding, parseAlignment, TableSource } from './tableUtils';
 
 interface EditedCell {
 	row: number;
@@ -9,11 +9,11 @@ interface EditedCell {
 
 // All positions refer to the document after the content edit, before adjusting padding.
 // Only the active cell owns its typed edge spaces. Other cells use their parsed bounds.
-const alignColumn = (ranges: TableSourceRanges, active: EditedCell, delimiterText: string) => {
+const alignColumn = (source: TableSource, active: EditedCell, delimiterText: string) => {
 	const { column, row } = active;
 	const alignment = parseAlignment(delimiterText);
-	const delimiter = ranges.delimiter.cells[column];
-	const cells = ranges.rows.map((line, index) => {
+	const delimiter = source.delimiter.cells[column];
+	const cells = source.rows.map((line, index) => {
 		const cell = line.cells[column];
 		return {
 			...cell,

@@ -2,7 +2,7 @@ import { invertedEffects } from '@codemirror/commands';
 import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { ActiveCellSession, cellRangeEffect, closeCellEffect, getActiveCell, openCellEffect, StructuralEdit, structuralTableEdit } from './activeCellState';
-import { findTableAt } from './tableSource';
+import { resolveTableSource } from '../../../utils/markdown/tableUtils';
 import { nextOpenId } from './cellCommands';
 
 interface CellSnapshot {
@@ -34,7 +34,7 @@ const restoreCell = StateEffect.define<CellHistory>({
 			const delta = tableFrom - session.tableFrom;
 			if (!delta) return cell;
 			return {
-				session: { ...session, tableFrom, from: session.from + delta, to: session.to + delta },
+				session: { ...session, tableFrom, tableTo: session.tableTo + delta, from: session.from + delta, to: session.to + delta },
 				selection: EditorSelection.single(selection.main.anchor + delta, selection.main.head + delta),
 			};
 		};
@@ -84,9 +84,9 @@ const restoreHistory = EditorState.transactionExtender.of((tr: Transaction) => {
 		// far away. Keep the control's row visible without reopening a cell.
 		const effects: StateEffect<unknown>[] = [closeCellEffect.of(null)];
 		if (typeof structural === 'object') {
-			tr.changes.iterChangedRanges((_from, _to, start) => {
-				const table = findTableAt(tr.newDoc, start);
-				const rows = table?.ranges.rows;
+			tr.changes.iterChangedRanges((_from, _to, start, end) => {
+				const table = resolveTableSource(tr.newDoc.sliceString(start, end), start);
+				const rows = table?.rows;
 				const row = rows?.[Math.min(structural.row, rows.length - 1)];
 				const cell = row?.cells[Math.min(structural.column, row.cells.length - 1)];
 				effects.push(EditorView.scrollIntoView(cell?.contentFrom ?? start));
@@ -96,7 +96,7 @@ const restoreHistory = EditorState.transactionExtender.of((tr: Transaction) => {
 	}
 
 	const { session, selection } = target;
-	if (session.to > tr.newDoc.length) return null;
+	if (session.tableTo > tr.newDoc.length) return null;
 	const current = getActiveCell(tr.startState);
 	const same = !structural && current?.layoutId === session.layoutId;
 	const pendingOpenId = same ? current.pendingOpenId : nextOpenId();

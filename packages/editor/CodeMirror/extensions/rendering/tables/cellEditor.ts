@@ -11,10 +11,9 @@ import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBra
 import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, settleOpenEffect } from './activeCellState';
+import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, tableSourceAt, settleOpenEffect } from './activeCellState';
 import { closeCell, handleCellEnter, moveCellHorizontally, moveCellVertically, moveToAdjacentCell } from './cellCommands';
 import { historySelection } from './tableHistoryExtension';
-import { findTableAt, getCellRange } from './tableSource';
 import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
@@ -267,8 +266,8 @@ class CellEditorPlugin {
 		// The widget DOM is kept while cells are edited, so the departing cell is refreshed from source.
 		const container = mounted.cell.closest(`.${tableContainerClass}`);
 		const textElement = mounted.cell.querySelector<HTMLElement>('.cm-tw-text');
-		const table = container && findTableAt(this.view.state.doc, getContainerFrom(this.view, container));
-		const range = table && getCellRange(table, mounted.row, mounted.column);
+		const table = container && tableSourceAt(this.view.state, getContainerFrom(this.view, container));
+		const range = table?.rows[mounted.row]?.cells[mounted.column];
 		if (textElement && range) {
 			renderInlineMarkdown(textElement, this.view.state.doc.sliceString(range.contentFrom, range.contentTo), this.view.state);
 		}

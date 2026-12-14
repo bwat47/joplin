@@ -1,4 +1,4 @@
-import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, generateTable, ColumnAlignment, resolveTableSource, findPipeEscapes } from './tableUtils';
+import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, generateTable, ColumnAlignment, resolveTableSource, cellAtPosition, findPipeEscapes } from './tableUtils';
 
 describe('tableUtils', () => {
 
@@ -354,6 +354,19 @@ describe('tableUtils', () => {
 
 		expect(() => addColumn(table!, -2)).toThrow(RangeError);
 		expect(() => addColumn(table!, 5)).toThrow(RangeError);
+	});
+
+	test('cellAtPosition uses absolute positions and the actual width of each row', () => {
+		const source = resolveTableSource('| long header | b |\n|---|---|\n| x |', 10)!;
+		const separator = source.rows[0].cells[0].gapTo;
+		expect(cellAtPosition(source, separator)).toEqual({ row: 0, column: 0 });
+		expect(cellAtPosition(source, separator + 1)).toEqual({ row: 0, column: 1 });
+		expect(cellAtPosition(source, source.to)).toEqual({ row: 1, column: 0 });
+		expect(cellAtPosition(source, source.to + 1)).toBeNull();
+
+		const marker = source.delimiter.cells[1].contentFrom;
+		expect(cellAtPosition(source, marker)).toBeNull();
+		expect(cellAtPosition(source, marker, 'header')).toEqual({ row: 0, column: 1 });
 	});
 
 	// resolveTableSource

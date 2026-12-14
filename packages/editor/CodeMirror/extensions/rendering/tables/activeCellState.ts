@@ -1,11 +1,12 @@
-import { Annotation, EditorState, MapMode, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { Annotation, EditorState, MapMode, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
-import { findTableAt, getCellRange } from './tableSource';
+import { findTableRange, readActiveTable, readTableSource } from './tableSource';
 
 // All positions are absolute offsets into the root document. [from, to] is the editable range:
 // the cell's text, including any edge spaces typed during this session.
 export interface ActiveCellSession {
 	tableFrom: number;
+	tableTo: number;
 	row: number;
 	column: number;
 	from: number;
@@ -31,26 +32,31 @@ export const structuralTableEdit = Annotation.define<StructuralEdit>();
 
 const isLayout = (text: string) => /^[ \t]*$/.test(text);
 
-const isSessionValid = (state: EditorState, session: ActiveCellSession) => {
-	const table = findTableAt(state.doc, session.tableFrom);
-	if (!table) return false;
-	const cell = getCellRange(table, session.row, session.column);
-	if (!cell || session.from > session.to) return false;
+// The session's cell, if the table is still rectangular and the session lies strictly inside the cell's gap.
+export const readSessionCell = (doc: Text, session: ActiveCellSession) => {
+	const table = readActiveTable(doc, session);
 	// External edits can remove rows' padding or change the table shape.
-	if (table.ranges.rows.some(row => row.cells.length !== table.ranges.columnCount)) return false;
-	if (session.from <= cell.gapFrom || session.to >= cell.gapTo) return false;
-	return isLayout(state.doc.sliceString(cell.gapFrom, session.from)) && isLayout(state.doc.sliceString(session.to, cell.gapTo));
+	if (!table || table.rows.some(row => row.cells.length !== table.columnCount)) return null;
+	const cell = table.rows[session.row]?.cells[session.column];
+	if (!cell || session.from > session.to || session.from <= cell.gapFrom || session.to >= cell.gapTo) return null;
+	return { table, cell };
+};
+
+const isSessionValid = (state: EditorState, session: ActiveCellSession) => {
+	const cell = readSessionCell(state.doc, session)?.cell;
+	return !!cell && isLayout(state.doc.sliceString(cell.gapFrom, session.from)) && isLayout(state.doc.sliceString(session.to, cell.gapTo));
 };
 
 export const mapSession = (session: ActiveCellSession, tr: Transaction): ActiveCellSession | null => {
 	const tableFrom = tr.changes.mapPos(session.tableFrom, 1, MapMode.TrackDel);
-	if (tableFrom === null) return null;
+	const tableTo = tr.changes.mapPos(session.tableTo, -1, MapMode.TrackDel);
+	if (tableFrom === null || tableTo === null) return null;
 
 	let explicitRange: { from: number; to: number } | null = null;
 	for (const effect of tr.effects) {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
 	}
-	if (explicitRange) return { ...session, tableFrom, ...explicitRange };
+	if (explicitRange) return { ...session, tableFrom, tableTo, ...explicitRange };
 
 	let inside = true;
 	let touchesEndpoint = false;
@@ -66,16 +72,14 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction): ActiveC
 	const startSelection = tr.startState.selection.main;
 	const selectionInCell = startSelection.from >= session.from && startSelection.to <= session.to;
 	if (inside && (!touchesEndpoint || selectionInCell)) {
-		return { ...session, tableFrom, from: tr.changes.mapPos(session.from, -1), to: tr.changes.mapPos(session.to, 1) };
+		return { ...session, tableFrom, tableTo, from: tr.changes.mapPos(session.from, -1), to: tr.changes.mapPos(session.to, 1) };
 	}
 	if (replacesRange) return null;
 
 	const from = tr.changes.mapPos(session.from, 1);
 	const to = tr.changes.mapPos(session.to, -1);
-	return to < from ? null : { ...session, tableFrom, from, to };
+	return to < from ? null : { ...session, tableFrom, tableTo, from, to };
 };
-
-const getTableTo = (state: EditorState, tableFrom: number) => findTableAt(state.doc, tableFrom)?.to ?? tableFrom;
 
 export const activeCellField = StateField.define<ActiveCellSession | null>({
 	create: () => null,
@@ -96,7 +100,7 @@ export const activeCellField = StateField.define<ActiveCellSession | null>({
 			// The session ends once the selection leaves the table. A selection elsewhere in the
 			// table (for example at the widget boundary after a root focus) keeps it.
 			const selection = tr.state.selection.main;
-			if (selection.from < session.tableFrom || selection.to > getTableTo(tr.state, session.tableFrom)) session = null;
+			if (selection.from < session.tableFrom || selection.to > session.tableTo) session = null;
 		}
 
 		if (session && (tr.state.readOnly || ((tr.docChanged || explicit) && !isSessionValid(tr.state, session)))) {
@@ -110,3 +114,16 @@ export const activeCellField = StateField.define<ActiveCellSession | null>({
 });
 
 export const getActiveCell = (state: EditorState) => state.field(activeCellField, false) ?? null;
+
+export const tableRangeAt = (state: EditorState, pos: number) => {
+	const session = getActiveCell(state);
+	if (session && pos >= session.tableFrom && pos <= session.tableTo) {
+		return { from: session.tableFrom, to: session.tableTo };
+	}
+	return findTableRange(state, pos);
+};
+
+export const tableSourceAt = (state: EditorState, pos: number) => {
+	const range = tableRangeAt(state, pos);
+	return range && readTableSource(state.doc, range);
+};
