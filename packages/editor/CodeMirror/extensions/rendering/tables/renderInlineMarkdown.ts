@@ -88,7 +88,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 	let highlights: Highlight[] | undefined;
 	let nextHighlight = 0;
 	const appendHighlighted = (target: HTMLElement, from: number, to: number) => {
-		if (!state || settings?.plainTextEnabled || from === to) return appendText(target, from, to);
+		if (!state || from === to) return appendText(target, from, to);
 		if (!highlights) {
 			const ranges: Highlight[] = [];
 			highlightTree(tree, { style: tags => highlightingFor(state, tags) }, (from, to, classes) => {
@@ -132,7 +132,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 	};
 
 	const renderSource = (target: HTMLElement, node: SyntaxNode) => {
-		const className = state && !settings?.plainTextEnabled && markdownMarkClass(node.name);
+		const className = state && markdownMarkClass(node.name);
 		if (className && !breakTag.test(text.slice(node.from, node.to))) {
 			target = target.appendChild(doc.createElement('span'));
 			target.className = className;

@@ -389,7 +389,7 @@ class CellEditorPlugin {
 			settings ? [
 				markdownLanguageExtension(settings, true),
 				createHighlighting(settings.themeData),
-				...(settings.plainTextEnabled ? [] : [decoratorExtension]),
+				decoratorExtension,
 			] : [],
 			inlinePreview.of(previewExtensions(root.state)),
 			syntaxHighlighting(classHighlighter),
