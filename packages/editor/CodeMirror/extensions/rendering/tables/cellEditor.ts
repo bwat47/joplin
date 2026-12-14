@@ -12,7 +12,7 @@ import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, settleOpenEffect } from './activeCellState';
-import { closeCell, handleCellEnter, moveToAdjacentCell } from './cellCommands';
+import { closeCell, handleCellEnter, moveCellHorizontally, moveCellVertically, moveToAdjacentCell } from './cellCommands';
 import { historySelection } from './tableHistoryExtension';
 import { findTableAt, getCellRange } from './tableSource';
 import { cellText, cellTextFilter } from './cellText';
@@ -127,9 +127,11 @@ class CellEditorPlugin {
 			if (tr.docChanged || tr.selection) this.restoredSelection = null;
 			if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) continue;
 			const doc = this.view.dom.ownerDocument;
-			const ownedFocus = this.view.dom.contains(doc.activeElement);
+			const active = doc.activeElement;
+			const ownedFocus = this.view.dom.contains(active);
+			const otherFieldFocused = !!active && active !== doc.body && !ownedFocus;
 			this.restoreRootFocus = ownedFocus && !after;
-			this.backgroundRequest = ownedFocus ? undefined : after?.pendingOpenId;
+			this.backgroundRequest = otherFieldFocused ? after?.pendingOpenId : undefined;
 			const selection = tr.effects.find(effect => effect.is(historySelection));
 			if (after && selection) this.restoredSelection = selection.value;
 		}
@@ -406,6 +408,10 @@ class CellEditorPlugin {
 				{ key: 'Tab', run: () => moveToAdjacentCell(root, 1), shift: () => moveToAdjacentCell(root, -1) },
 				{ key: 'Enter', run: () => handleCellEnter(root), shift: insertNewline },
 				{ key: 'Escape', run: () => { closeCell(root); return true; } },
+				{ key: 'ArrowLeft', run: nested => moveCellHorizontally(root, nested, -1) },
+				{ key: 'ArrowRight', run: nested => moveCellHorizontally(root, nested, 1) },
+				{ key: 'ArrowUp', run: nested => moveCellVertically(root, nested, -1) },
+				{ key: 'ArrowDown', run: nested => moveCellVertically(root, nested, 1) },
 				{ key: 'Mod-a', run: selectAll },
 				{ key: 'Mod-z', run: this.rootCommand(undo), preventDefault: true },
 				{ key: 'Mod-y', run: this.rootCommand(redo), preventDefault: true },
@@ -440,7 +446,7 @@ export const cellEditorPlugin = ViewPlugin.fromClass(CellEditorPlugin, {
 		// A key that reaches the root while an open is pending must not navigate away.
 		keydown(event, view) {
 			if (!getActiveCell(view.state)?.pendingOpenId) return false;
-			if (event.key !== 'Tab' && event.key !== 'Enter') return false;
+			if (!['Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return false;
 			event.preventDefault();
 			return true;
 		},

@@ -1,7 +1,7 @@
 import { EditorSelection } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
-import { focus } from '@joplin/lib/utils/focusHandler';
+import { blur, focus } from '@joplin/lib/utils/focusHandler';
 import { addRow, parseTable, resolveTableSource, serializeTable, Table } from '../../../utils/markdown/tableUtils';
 import { ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
 import { findTableAt, getCellRange, TableSource } from './tableSource';
@@ -69,8 +69,29 @@ export const openCell = (view: EditorView, tableFrom: number, target: CellTarget
 
 export const closeCell = (view: EditorView) => {
 	if (!getActiveCell(view.state)) return;
-	handOffFocus(view);
+	const active = view.dom.ownerDocument.activeElement;
+	if (active && view.dom.contains(active)) {
+		blur('cellCommands', active);
+	}
 	view.dispatch({ effects: closeCellEffect.of(null) });
+};
+
+export const exitTable = (view: EditorView, side: 'before' | 'after') => {
+	const session = getActiveCell(view.state);
+	const table = session && findTableAt(view.state.doc, session.tableFrom);
+	if (!session || !table) return false;
+
+	if (side === 'before' && table.from === 0) return true;
+	if (side === 'after' && table.to >= view.state.doc.length) return true;
+
+	const pos = side === 'before' ? table.from - 1 : table.to + 1;
+	handOffFocus(view);
+	view.dispatch({
+		selection: EditorSelection.cursor(pos),
+		effects: closeCellEffect.of(null),
+		scrollIntoView: true,
+	});
+	return true;
 };
 
 // Serializes once and activates `target`, resolved against the new text, in the same
@@ -119,13 +140,61 @@ export const moveToAdjacentCell = (view: EditorView, direction: 1 | -1) => {
 	return !!parsed && replaceTable(view, table, addRow(parsed, parsed.body.length - 1), target);
 };
 
-// Enter in the last cell adds a row. Elsewhere it ends editing, as Escape does.
+// Enter moves down to the cell in the same column, adding a new row on the last row.
 export const handleCellEnter = (view: EditorView) => {
 	const session = getActiveCell(view.state);
 	const table = session && findTableAt(view.state.doc, session.tableFrom);
 	if (!session || !table) return false;
-	const isLastCell = session.row === table.ranges.rows.length - 1 && session.column === table.ranges.columnCount - 1;
-	if (isLastCell) return moveToAdjacentCell(view, 1);
-	closeCell(view);
-	return true;
+
+	const target = { row: session.row + 1, column: session.column };
+	if (target.row < table.ranges.rows.length) return openCell(view, table.from, target);
+
+	const parsed = parseTable(table.text);
+	return !!parsed && replaceTable(view, table, addRow(parsed, parsed.body.length - 1), target);
+};
+
+// ArrowLeft/ArrowRight at cell boundaries move to the previous/next cell in reading order,
+// or exit the table to the root editor when crossing the first/last cell.
+export const moveCellHorizontally = (root: EditorView, nested: EditorView, direction: -1 | 1) => {
+	const sel = nested.state.selection.main;
+	if (!sel.empty) return false;
+	if (direction === -1 && sel.head > 0) return false;
+	if (direction === 1 && sel.head < nested.state.doc.length) return false;
+
+	const session = getActiveCell(root.state);
+	const table = session && findTableAt(root.state.doc, session.tableFrom);
+	if (!session || !table) return false;
+
+	const columns = table.ranges.columnCount;
+	const totalCells = table.ranges.rows.length * columns;
+	const index = session.row * columns + session.column + direction;
+	if (index < 0) return exitTable(root, 'before');
+	if (index >= totalCells) return exitTable(root, 'after');
+
+	return openCell(root, table.from, {
+		row: Math.floor(index / columns),
+		column: index % columns,
+		offset: direction === 1 ? 0 : undefined,
+	});
+};
+
+// ArrowUp/ArrowDown on the first/last visual line move to the cell above/below in the same
+// column, or exit the table to the root editor when crossing the top/bottom row.
+export const moveCellVertically = (root: EditorView, nested: EditorView, direction: -1 | 1) => {
+	const sel = nested.state.selection.main;
+	if (!sel.empty) return false;
+	const atBoundary = direction === -1
+		? nested.moveToLineBoundary(sel, false, true).head === 0
+		: nested.moveToLineBoundary(sel, true, true).head === nested.state.doc.length;
+	if (!atBoundary) return false;
+
+	const session = getActiveCell(root.state);
+	const table = session && findTableAt(root.state.doc, session.tableFrom);
+	if (!session || !table) return false;
+
+	const targetRow = session.row + direction;
+	if (targetRow < 0) return exitTable(root, 'before');
+	if (targetRow >= table.ranges.rows.length) return exitTable(root, 'after');
+
+	return openCell(root, table.from, { row: targetRow, column: session.column });
 };

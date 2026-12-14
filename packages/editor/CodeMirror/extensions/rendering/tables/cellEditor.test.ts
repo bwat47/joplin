@@ -393,7 +393,7 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.toString()).toBe(initial);
 		expect(cellEditor(editor)).toBe(nested);
 		await pressKey(nested, 'Enter');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
 	});
 
 	test('preserves empty lines at the end of a cell through navigation', async () => {
@@ -446,7 +446,7 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(3).text).toContain('x<br>a\\|b<br>c');
 	});
 
-	test('mobile supports multiline paste and Shift+Enter while plain Enter still closes the cell', async () => {
+	test('mobile supports multiline paste and Shift+Enter while plain Enter advances to the next row', async () => {
 		editor = await createEditor('| a | b |\n|---|---|\n| x<br>y | b |', false);
 		const nested = await openCellByClick(editor, 1, 0);
 		expect(nested.state.doc.toString()).toBe('x\ny');
@@ -456,7 +456,7 @@ describe('cellEditor', () => {
 		expect(nested.state.doc.toString()).toBe('x\ny\nz\nw');
 		expect(editor.state.doc.line(3).text).toContain('x<br>y<br>z<br>w');
 		await pressKey(nested, 'Enter');
-		expect(getActiveCell(editor.state)).toBeNull();
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
 	});
 
 	test('a trailing backslash should not escape an unpadded delimiter', async () => {
@@ -476,6 +476,8 @@ describe('cellEditor', () => {
 
 		await pressKey(nested, 'Escape');
 		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(false);
+		expect(editor.dom.contains(document.activeElement)).toBe(false);
 		expect(editor.state.doc.toString()).toBe(afterTyping);
 		expect(editor.dom.querySelector('.cm-tw-editor')).toBeNull();
 		expect(cellElement(editor, 1, 0).querySelector('strong')?.textContent).toBe('z');
@@ -524,6 +526,109 @@ describe('cellEditor', () => {
 		expect(next).not.toBe(nested);
 		type(next, 'new');
 		expect(editor.state.doc.line(4).text).toBe('| new |     |');
+	});
+
+	test('enter moves down in the same column and adds a row on the last row', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
+		const header = await openCellByClick(editor, 0, 1);
+		await pressKey(header, 'Enter');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+
+		await pressKey(cellEditor(editor)!, 'Enter');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
+		type(cellEditor(editor)!, 'z');
+		expect(editor.state.doc.line(4).text).toBe('|     | z   |');
+	});
+
+	test('left and right arrow keys switch cells at boundaries and exit at table edges', async () => {
+		editor = await createEditor('before\n\n| a | b |\n|---|---|\n| xy | z |\n\nafter');
+		const first = await openCellByClick(editor, 0, 0);
+		// Caret starts at end of 'a' (offset 1); ArrowRight moves to start of (0, 1).
+		await pressKey(first, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+
+		// Not at end yet: ArrowRight moves inside cell rather than switching.
+		await pressKey(cellEditor(editor)!, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
+
+		// At end of (0, 1): wraps to start of (1, 0).
+		await pressKey(cellEditor(editor)!, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+
+		// At start of (1, 0): ArrowLeft wraps back to end of (0, 1).
+		await pressKey(cellEditor(editor)!, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
+
+		// Non-empty selection collapses instead of switching cells.
+		cellEditor(editor)!.dispatch({ selection: EditorSelection.range(1, 0) });
+		await pressKey(cellEditor(editor)!, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+
+		// At start of (0, 0): ArrowLeft exits to the line before the table.
+		const topLeft = await openCellByClick(editor, 0, 0);
+		topLeft.dispatch({ selection: EditorSelection.cursor(0) });
+		await pressKey(topLeft, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+		expect(editor.state.doc.lineAt(editor.state.selection.main.head).number).toBe(2);
+
+		// At end of last cell: ArrowRight exits to the line after the table without adding a row.
+		const bottomRight = await openCellByClick(editor, 1, 1);
+		await pressKey(bottomRight, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+		expect(editor.state.doc.lineAt(editor.state.selection.main.head).text).toBe('');
+		expect(editor.state.doc.lines).toBe(7);
+	});
+
+	test('up and down arrow keys move vertically between rows and respect multiline cells', async () => {
+		editor = await createEditor('before\n\n| a | b |\n|---|---|\n| x<br>y | z |\n\nafter');
+		const multi = await openCellByClick(editor, 1, 0);
+		// Caret starts at end of second line ('x\ny', offset 3).
+		// First ArrowUp moves to line 1 inside the same cell.
+		await pressKey(multi, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(multi.state.doc.lineAt(multi.state.selection.main.head).number).toBe(1);
+
+		// Second ArrowUp from line 1 moves to (0, 0) in the same column.
+		await pressKey(multi, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+
+		// ArrowUp from row 0 exits to the root editor before the table.
+		await pressKey(cellEditor(editor)!, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+		expect(editor.state.doc.lineAt(editor.state.selection.main.head).number).toBe(2);
+
+		// ArrowDown from (0, 1) moves to (1, 1) in the same column, then exits after the table.
+		const topRight = await openCellByClick(editor, 0, 1);
+		await pressKey(topRight, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+
+		await pressKey(cellEditor(editor)!, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+		expect(editor.state.selection.main.head).toBeGreaterThan(editor.state.doc.line(5).to);
+	});
+
+	test('arrow keys stay inside the cell when the table is at the start or end of the document', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
+		const topLeft = await openCellByClick(editor, 0, 0);
+		topLeft.dispatch({ selection: EditorSelection.cursor(0) });
+		await pressKey(topLeft, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+		await pressKey(topLeft, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+
+		const bottomRight = await openCellByClick(editor, 1, 1);
+		await pressKey(bottomRight, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		await pressKey(bottomRight, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 	});
 
 	test('a structural command should rebuild the table and reopen the target cell', async () => {
