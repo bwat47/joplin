@@ -3,6 +3,8 @@ import editorSettingsExtension, { editorSettingsFacet, setEditorSettingsEffect }
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection, EditorState, Extension } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
+import { syntaxHighlighting } from '@codemirror/language';
+import { classHighlighter } from '@lezer/highlight';
 import { history, redo, undo } from '@codemirror/commands';
 import visibleEditorText from '../../../testing/visibleEditorText';
 import createTestEditor from '../../../testing/createTestEditor';
@@ -127,6 +129,18 @@ describe('cellEditor', () => {
 			expect(nested.state.selection.main.head).toBe(source.replace('<BR />', '\n').indexOf('^'));
 			type(nested, 'x');
 			expect(editor.state.doc.toString()).toContain(source.replace('^', 'x'));
+		});
+
+		test('maps clicks in highlighted text and restores highlighting after editing', async () => {
+			editor = await createEditor('| a | b |\n|---|---|\n| **bold** [cat] | y |', true, true, {}, [syntaxHighlighting(classHighlighter)]);
+			const label = () => cellElement(editor, 1, 0).querySelector('.cm-tw-text .tok-link:not(.tok-meta)')!;
+			const offsetNode = label().firstChild;
+			Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode, offset: 2 }) });
+			const nested = await openCellByClick(editor, 1, 0);
+			expect(nested.state.selection.main.head).toBe('**bold** [ca'.length);
+			type(nested, 'r');
+			await pressKey(nested, 'Escape');
+			expect(label().textContent).toBe('cart');
 		});
 
 		test('accepts a range at an element boundary and ignores hits in another cell', async () => {

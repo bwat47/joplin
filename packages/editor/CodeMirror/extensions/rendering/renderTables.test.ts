@@ -3,6 +3,7 @@ import { EditorView } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
 import { editorSettingsFacet } from '../editorSettingsExtension';
+import { createHighlighting } from '../../theme';
 import createEditorSettings from '../../../testing/createEditorSettings';
 import createTestEditor from '../../testing/createTestEditor';
 import renderTables from './renderTables';
@@ -130,6 +131,35 @@ describe('renderTables', () => {
 		expect(div.textContent).toBe(enabled ? '# bold mark insert' : '# bold ==mark== ++insert++');
 		expect(!!div.querySelector('mark')).toBe(enabled);
 		expect(!!div.querySelector('ins')).toBe(enabled);
+	});
+
+	test('highlights literal Markdown alongside rendered markup with the active editor theme', () => {
+		const settings = createEditorSettings(1);
+		const state = EditorState.create({ extensions: [
+			editorSettingsFacet.of(settings), createHighlighting(settings.themeData), syntaxHighlighting(classHighlighter),
+		] });
+		const div = document.createElement('div');
+		const source = '[label] https://example.com [^1] $x+2$ <sup title="test">2</sup>';
+		renderInlineMarkdown(div, `**bold** ${source}`, state);
+		expect(div.textContent).toBe(`bold ${source}`);
+		expect(div.querySelector('strong')?.textContent).toBe('bold');
+		expect(div.querySelector('a, sup')).toBeNull();
+		expect(div.querySelector('.tok-link.tok-meta')?.textContent).toBe('[');
+		expect([...div.querySelectorAll('.tok-link')].map(el => el.textContent).join('')).toBe('[label][^1]');
+		expect(div.querySelector('.cm-url .tok-url')?.textContent).toBe('https://example.com');
+		expect(div.querySelector('.cm-inlineMath')?.textContent).toBe('$x+2$');
+		expect(div.querySelector('.cm-inlineMath .tok-number')?.textContent).toBe('2');
+		expect(div.querySelector('.cm-htmlTag .tok-typeName')?.textContent).toBe('sup');
+		expect(div.querySelector('.cm-htmlTag .tok-string')?.textContent).toBe('"test"');
+	});
+
+	test('preserves table breaks and escaped pipes inside highlighted source', () => {
+		const state = EditorState.create({ extensions: syntaxHighlighting(classHighlighter) });
+		const div = document.createElement('div');
+		renderInlineMarkdown(div, '[a\\|b<BR />c] <br> [d]', state);
+		expect(div.textContent).toBe('[a|bc]  [d]');
+		expect(div.querySelectorAll('br')).toHaveLength(2);
+		expect(div.querySelector('.tok-link')?.textContent).toBe('[');
 	});
 
 	test('cells should render inline markdown when not focused', async () => {
