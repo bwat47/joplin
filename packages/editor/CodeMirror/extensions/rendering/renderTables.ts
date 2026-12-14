@@ -8,7 +8,7 @@
 import { EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
 import {
-	parseTable,
+	parseTable, resolveTableSource, TableSourceRanges,
 	addRow, addColumn, deleteRow, deleteColumn,
 	swapRows, swapColumns,
 	Table,
@@ -41,6 +41,7 @@ const currentTableSource = (view: EditorView, container: Element) => {
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
 	private readonly measurement: { height: number };
+	private sourceRanges?: TableSourceRanges | null;
 
 	public constructor(
 		private tableText: string,
@@ -72,10 +73,24 @@ class TableWidget extends WidgetType {
 		heightObservers.delete(dom);
 	}
 
-	// Without this, scrolling the root selection into view (for example when the mobile
-	// keyboard opens) targets the table's edge rather than the open cell.
+	// CodeMirror passes a position relative to this widget. Prefer exact caret
+	// coordinates, then use the rendered cell (e.g. after structural undo).
 	public coordsAt(dom: HTMLElement, pos: number, side: number) {
-		return activeCellCoords(dom, pos, side);
+		const caret = activeCellCoords(dom, pos, side);
+		if (caret) return caret;
+
+		if (this.sourceRanges === undefined) this.sourceRanges = resolveTableSource(this.tableText);
+		if (!this.sourceRanges) return null;
+		const { rows, delimiter } = this.sourceRanges;
+		// The Markdown delimiter has no DOM row. Use the corresponding header cell.
+		const inDelimiter = pos >= delimiter.lineFrom && pos <= delimiter.lineTo;
+		const row = inDelimiter ? 0 : rows.findIndex(r => pos >= r.lineFrom && pos <= r.lineTo);
+		if (row < 0) return null;
+		const { cells } = inDelimiter ? delimiter : rows[row];
+		const column = cells.findIndex(cell => pos <= cell.gapTo);
+		const table = dom.querySelector('table');
+		const cell = table?.rows[row]?.cells[column < 0 ? cells.length - 1 : column];
+		return cell?.getBoundingClientRect() ?? null;
 	}
 
 	public toDOM(view: EditorView) {

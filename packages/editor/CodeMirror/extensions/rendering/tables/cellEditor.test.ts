@@ -660,6 +660,42 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + 3);
 	});
 
+	test('structural undo and redo should resolve the selection to the rendered cell', async () => {
+		editor = await createEditor('before\n\n| a   | b   |\n| --- | --- |\n| x   | y   |\n| z   | w   |');
+		await openCellByClick(editor, 1, 1);
+		tableAddRow(editor);
+		await flush();
+		// Moving the selection records the inserted cell's cursor in redo history.
+		await openCellByClick(editor, 2, 1);
+
+		await rootCommand(editor, undo);
+		expect(getActiveCell(editor.state)).toBeNull();
+		const original = new DOMRect(100, 200, 80, 30);
+		jest.spyOn(cellElement(editor, 1, 1), 'getBoundingClientRect').mockReturnValue(original);
+		expect(editor.coordsAtPos(editor.state.selection.main.head)).toBe(original);
+
+		await rootCommand(editor, redo);
+		expect(getActiveCell(editor.state)).toBeNull();
+		const inserted = new DOMRect(20, 230, 80, 30);
+		jest.spyOn(cellElement(editor, 2, 0), 'getBoundingClientRect').mockReturnValue(inserted);
+		expect(editor.coordsAtPos(editor.state.selection.main.head)).toBe(inserted);
+	});
+
+	test('rendered cell coordinates should respect escaped pipes, padding and the delimiter row', async () => {
+		const source = '| a | b |\n| --- | --- |\n| x\\|y |   |';
+		editor = await createEditor(source);
+		const header = new DOMRect(100, 20, 80, 30);
+		const first = new DOMRect(20, 50, 80, 30);
+		const second = new DOMRect(100, 50, 80, 30);
+		jest.spyOn(cellElement(editor, 0, 1), 'getBoundingClientRect').mockReturnValue(header);
+		jest.spyOn(cellElement(editor, 1, 0), 'getBoundingClientRect').mockReturnValue(first);
+		jest.spyOn(cellElement(editor, 1, 1), 'getBoundingClientRect').mockReturnValue(second);
+		expect(editor.coordsAtPos(source.indexOf('b'))).toBe(header);
+		expect(editor.coordsAtPos(source.lastIndexOf('---'))).toBe(header);
+		expect(editor.coordsAtPos(source.indexOf('y'))).toBe(first);
+		expect(editor.coordsAtPos(source.lastIndexOf('   '))).toBe(second);
+	});
+
 	test('root coordinates inside the open cell should come from the cell editor', async () => {
 		editor = await createEditor('| a | b |\n|---|---|\n| xyz | y |');
 		const nested = await openCellByClick(editor, 1, 0);
