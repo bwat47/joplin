@@ -596,14 +596,6 @@ const tableTheme = EditorView.theme({
 	},
 });
 
-// Current bounds of a table widget. Widget DOM is reused while editing, so
-// positions are read from the DOM and source rather than stored on the widget.
-const getWidgetTableRange = (view: EditorView, container: HTMLElement) => {
-	const from = getContainerFrom(view, container);
-	const table = from < 0 ? null : findTableAt(view.state.doc, from);
-	return table ? { from, to: table.to } : null;
-};
-
 // View plugin that tags table widget containers with a class when the
 // document selection fully covers their range, so they visually pick up
 // the selection halo (drag-select, Ctrl+A, etc.) like other text would.
@@ -618,7 +610,7 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 		const sel = view.state.selection.main;
 		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
 		for (const c of containers) {
-			const range = getWidgetTableRange(view, c);
+			const range = currentTableSource(view, c);
 			if (!range) continue;
 			const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
 			c.classList.toggle('cm-tw-selected', covered);
@@ -667,7 +659,7 @@ const searchHighlight = ViewPlugin.fromClass(class {
 		const sel = view.state.selection.main;
 		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
 		for (const container of containers) {
-			const range = getWidgetTableRange(view, container);
+			const range = currentTableSource(view, container);
 			const selInTable = !!range && sel.from >= range.from && sel.to <= range.to;
 			let firstMatch: HTMLElement | null = null;
 			const cells = container.querySelectorAll<HTMLElement>('.cm-tw-text');
