@@ -3,7 +3,7 @@
 // - Hover near row/column edges → "+" button appears via absolute positioning
 // - Right-click any cell → context menu for insert/move/delete
 // - Clicking a cell edits its Markdown in a nested CodeMirror editor (see tables/cellEditor.ts)
-// - Tab/Shift+Tab → navigate cells, Enter in last cell → adds new row
+// - Tab/Shift+Tab → navigate cells, Enter → next row (adds new row on last row)
 
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
