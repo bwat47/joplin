@@ -1,6 +1,6 @@
-import { EditorSelection } from '@codemirror/state';
+import { EditorSelection, StateField } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
-import { EditorView } from '@codemirror/view';
+import { DecorationSet, EditorView } from '@codemirror/view';
 import { blur, focus } from '@joplin/lib/utils/focusHandler';
 import { addRow, parseTable, resolveTableSource, serializeTable, Table } from '../../../utils/markdown/tableUtils';
 import { ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
@@ -197,4 +197,57 @@ export const moveCellVertically = (root: EditorView, nested: EditorView, directi
 	if (targetRow >= table.ranges.rows.length) return exitTable(root, 'after');
 
 	return openCell(root, table.from, { row: targetRow, column: session.column });
+};
+
+type TableEntryDirection = 'left' | 'right' | 'up' | 'down';
+
+const findTableDecoration = (decorations: DecorationSet, pos: number, side: 'from' | 'to') => {
+	let match: { from: number; to: number } | null = null;
+	decorations.between(pos, pos, (from, to) => {
+		if (side === 'from' ? from === pos : to === pos) match = { from, to };
+	});
+	return match as { from: number; to: number } | null;
+};
+
+// Arrow keys from the root editor enter an adjacent rendered table instead of
+// skipping over its atomic block decoration.
+export const enterTable = (view: EditorView, tableDecorations: StateField<DecorationSet>, direction: TableEntryDirection) => {
+	if (view.state.readOnly || getActiveCell(view.state)) return false;
+	if (view.state.selection.ranges.length !== 1) return false;
+	const sel = view.state.selection.main;
+	if (!sel.empty) return false;
+
+	const decorations = view.state.field(tableDecorations, false);
+	if (!decorations) return false;
+
+	const line = view.state.doc.lineAt(sel.head);
+	const enteringForward = direction === 'right' || direction === 'down';
+	let match: { from: number; to: number } | null = null;
+
+	if (enteringForward) {
+		match = findTableDecoration(decorations, sel.head, 'from');
+		if (!match && line.to < view.state.doc.length) {
+			const atBoundary = direction === 'right'
+				? sel.head === line.to
+				: view.moveToLineBoundary(sel, true, true).head === line.to;
+			if (atBoundary) match = findTableDecoration(decorations, line.to + 1, 'from');
+		}
+	} else {
+		match = findTableDecoration(decorations, sel.head, 'to');
+		if (!match && line.from > 0) {
+			const atBoundary = direction === 'left'
+				? sel.head === line.from
+				: view.moveToLineBoundary(sel, false, true).head === line.from;
+			if (atBoundary) match = findTableDecoration(decorations, line.from - 1, 'to');
+		}
+	}
+
+	if (!match) return false;
+	const table = findTableAt(view.state.doc, match.from);
+	if (!table) return false;
+
+	const target: CellTarget = enteringForward
+		? { row: 0, column: 0, offset: 0 }
+		: { row: table.ranges.rows.length - 1, column: table.ranges.columnCount - 1 };
+	return openCell(view, table.from, target);
 };

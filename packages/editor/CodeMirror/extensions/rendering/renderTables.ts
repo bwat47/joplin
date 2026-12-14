@@ -5,7 +5,7 @@
 // - Clicking a cell edits its Markdown in a nested CodeMirror editor (see tables/cellEditor.ts)
 // - Tab/Shift+Tab → navigate cells, Enter in last cell → adds new row
 
-import { EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
+import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
 import {
 	parseTable, resolveTableSource, TableSourceRanges,
@@ -21,7 +21,7 @@ import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin, getContainerFrom, tableContainerClass } from './tables/cellEditor';
-import { CellTarget, openCell, replaceTable } from './tables/cellCommands';
+import { CellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
 import { findTableAt } from './tables/tableSource';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
@@ -680,21 +680,30 @@ const searchHighlight = ViewPlugin.fromClass(class {
 });
 
 // ===================== EXTENSION =====================
-const renderTables = (context: RenderedContentContext) => [
-	tableTheme,
-	activeCellField,
-	tableAlignmentExtension,
-	tableHistoryExtension,
-	tableDecorationField((text, state, previous, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM)),
-	cellEditorPlugin,
-	selectionHighlight,
-	searchHighlight,
-	EditorView.domEventHandlers({
-		mousedown: (event) => {
-			if ((event.target as Element).closest(`.${W}`)) return true;
-			return false;
-		},
-	}),
-];
+const renderTables = (context: RenderedContentContext) => {
+	const decorations = tableDecorationField((text, state, previous, reuseActiveDOM) => new TableWidget(text, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
+	return [
+		tableTheme,
+		activeCellField,
+		tableAlignmentExtension,
+		tableHistoryExtension,
+		decorations,
+		cellEditorPlugin,
+		selectionHighlight,
+		searchHighlight,
+		keymap.of([
+			{ key: 'ArrowLeft', run: view => enterTable(view, decorations, 'left') },
+			{ key: 'ArrowRight', run: view => enterTable(view, decorations, 'right') },
+			{ key: 'ArrowUp', run: view => enterTable(view, decorations, 'up') },
+			{ key: 'ArrowDown', run: view => enterTable(view, decorations, 'down') },
+		]),
+		EditorView.domEventHandlers({
+			mousedown: (event) => {
+				if ((event.target as Element).closest(`.${W}`)) return true;
+				return false;
+			},
+		}),
+	];
+};
 
 export default renderTables;

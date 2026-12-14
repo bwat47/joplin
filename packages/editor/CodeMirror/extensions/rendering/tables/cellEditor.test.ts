@@ -631,6 +631,121 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 	});
 
+	test('arrow keys from the root editor enter an adjacent table', async () => {
+		editor = await createEditor('before\n| a | b |\n|---|---|\n| x | y |\nafter');
+		focus('cellEditor.test', editor);
+
+		// ArrowRight in the middle of the line above does not enter the table.
+		editor.dispatch({ selection: EditorSelection.cursor(2) });
+		await pressKey(editor, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		// ArrowDown from the line immediately above enters the first cell at offset 0.
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+
+		// ArrowLeft exits back to the end of 'before', then ArrowRight re-enters the first cell.
+		await pressKey(cellEditor(editor)!, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.state.selection.main.head).toBe(editor.state.doc.line(1).to);
+		await pressKey(editor, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+
+		// Exit after the table, then test ArrowLeft and ArrowUp from the line immediately below.
+		const lastLine = editor.state.doc.line(editor.state.doc.lines);
+		await pressKey(cellEditor(editor)!, 'Escape');
+		focus('cellEditor.test', editor);
+
+		// ArrowLeft in the middle of the line below does not enter the table.
+		editor.dispatch({ selection: EditorSelection.cursor(lastLine.from + 2) });
+		await pressKey(editor, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		// ArrowUp from the line immediately below enters the last cell at the end.
+		await pressKey(editor, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
+
+		// ArrowRight exits to the start of the line below, then ArrowLeft re-enters the last cell.
+		await pressKey(cellEditor(editor)!, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await pressKey(editor, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
+	});
+
+	test('arrow keys enter a table at the start or end of the document', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
+		focus('cellEditor.test', editor);
+
+		// At pos 0: ArrowUp/ArrowLeft do not enter, ArrowDown/ArrowRight enter first cell.
+		editor.dispatch({ selection: EditorSelection.cursor(0) });
+		await pressKey(editor, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await pressKey(editor, 'ArrowLeft');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+
+		// At doc.length: ArrowDown/ArrowRight do not enter, ArrowUp enters last cell.
+		await pressKey(cellEditor(editor)!, 'Escape');
+		focus('cellEditor.test', editor);
+		editor.dispatch({ selection: EditorSelection.cursor(editor.state.doc.length) });
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await pressKey(editor, 'ArrowRight');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await pressKey(editor, 'ArrowUp');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+	});
+
+	test('arrow keys do not enter a table when on a wrapped line, with selection, read-only, or in a code block', async () => {
+		editor = await createEditor('before\n| a | b |\n|---|---|\n| x | y |\nafter');
+		focus('cellEditor.test', editor);
+
+		// Non-empty selection: do not enter.
+		editor.dispatch({ selection: EditorSelection.range(0, editor.state.doc.line(1).to) });
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		// Shift+ArrowDown: do not enter.
+		editor.dispatch({ selection: EditorSelection.cursor(editor.state.doc.line(1).to) });
+		await pressKey(editor, 'ArrowDown', { shiftKey: true });
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		// Wrapped line above table: moveToLineBoundary stops before line.to, so ArrowDown does not enter.
+		const spy = jest.spyOn(editor, 'moveToLineBoundary').mockReturnValue(EditorSelection.cursor(2));
+		editor.dispatch({ selection: EditorSelection.cursor(0) });
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+		spy.mockRestore();
+
+		// Fenced code block containing pipe text is not a rendered table.
+		editor.destroy();
+		editor = await createTestEditor('```\n| a | b |\n|---|---|\n| x | y |\n```', EditorSelection.cursor(3), ['FencedCode'], [
+			renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
+		]);
+		document.body.appendChild(editor.dom);
+		focus('cellEditor.test', editor);
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		// Read-only editor: do not enter.
+		editor.destroy();
+		editor = await createTestEditor('before\n| a | b |\n|---|---|\n| x | y |', EditorSelection.cursor(6), ['TableHeader'], [
+			EditorState.readOnly.of(true),
+			renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
+		]);
+		document.body.appendChild(editor.dom);
+		focus('cellEditor.test', editor);
+		await pressKey(editor, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toBeNull();
+	});
+
 	test('a structural command should rebuild the table and reopen the target cell', async () => {
 		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
 		const container = editor.dom.querySelector('.cm-tw');
