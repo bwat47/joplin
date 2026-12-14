@@ -115,6 +115,7 @@ describe('cellEditor', () => {
 		});
 
 		test.each([
+			{ source: 'x<sup>ab^c</sup>', selector: 'sup', offset: 2 },
 			{ source: '^plain', selector: '.cm-tw-text', offset: 0 },
 			{ source: 'same [**sa^me**](url) same', selector: 'strong', offset: 2 },
 			{ source: '**bold^** end', selector: 'strong', offset: 4 },
@@ -185,6 +186,26 @@ describe('cellEditor', () => {
 		expect(nested.contentDOM.querySelector('.cm-highlighted')).not.toBeNull();
 		expect(nested.contentDOM.querySelector('.cm-insert')).not.toBeNull();
 		expect(nested.contentDOM.querySelector('.cm-inlineCode')).not.toBeNull();
+	});
+
+	test('renders the same inline HTML in the static cell and nested editor', async () => {
+		const source = 'x<sup>2</sup> <span style="color: red;"><sub>old</sub></span> end';
+		editor = await createEditor(`| a | b |\n|---|---|\n| ${source} | y |`);
+		const staticCell = () => cellElement(editor, 1, 0).querySelector<HTMLElement>('.cm-tw-text')!;
+		const checkFormatting = (root: HTMLElement) => {
+			expect(root.querySelector('sup')?.textContent).toBe('2');
+			expect(root.querySelector('sub')?.textContent).toBe('old');
+			expect(root.querySelector<HTMLElement>('span[style*="color"]')?.style.color).toBe('red');
+		};
+
+		checkFormatting(staticCell());
+		const nested = await openCellByClick(editor, 1, 0);
+		checkFormatting(nested.contentDOM);
+		expect(visibleEditorText(nested)).toBe('x2 old end');
+		type(nested, '!');
+		await pressKey(nested, 'Escape');
+		checkFormatting(staticCell());
+		expect(staticCell().textContent).toBe('x2 old end!');
 	});
 
 	test('follows the inline rendering setting without reopening the cell', async () => {

@@ -1,4 +1,4 @@
-import { htmlLanguage } from '@codemirror/lang-html';
+import { html } from '@codemirror/lang-html';
 import { highlightingFor } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { SyntaxNode } from '@lezer/common';
@@ -9,14 +9,17 @@ import { EditorSettings } from '../../../../types';
 import markdownExtensions from '../../../markdownExtensions';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { markdownMarkClass } from '../../markdownDecorationExtension';
+import inlineHtml from '../utils/inlineHtml';
 import { cellBreakPattern } from './cellText';
 
 // A cell can close before the note's incremental parser reaches its edits.
 // Parse just the cell with the same inline grammar as the nested editor.
 const parsers = new WeakMap<EditorSettings, MarkdownParser>();
+// Each tag is parsed separately, as in CodeMirror's Markdown language.
+const htmlParser = html({ matchClosingTags: false }).language.parser;
 const createParser = (settings: EditorSettings | null) => parser.configure([
 	markdownExtensions(settings, true),
-	parseCode({ htmlParser: htmlLanguage.parser }),
+	parseCode({ htmlParser }),
 ]);
 const defaultParser = createParser(null);
 const cellParser = (settings: EditorSettings | null) => {
@@ -71,6 +74,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 	const doc = parent.ownerDocument;
 	const settings = state?.facet(editorSettingsFacet);
 	const tree = cellParser(settings ?? null).parse(text);
+	const source = { sliceDoc: (from: number, to: number) => text.slice(from, to) };
 
 	const appendText = (target: HTMLElement, from: number, to: number) => {
 		if (from === to) return;
@@ -137,8 +141,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 		appendLiteral(target, node.from, node.to, appendHighlighted);
 	};
 
-	// Only create known elements. All other input, including arbitrary HTML,
-	// stays in text nodes. The only user-supplied attribute is the link URL.
+	// Only create known elements. Unsupported HTML stays in text nodes.
 	const render = (target: HTMLElement, node: SyntaxNode) => {
 		if (node.name === 'Document' || node.name === 'Paragraph') {
 			renderChildren(target, node, node.from, node.to);
@@ -191,7 +194,19 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 		for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
 			if (child.from < from) continue;
 			appendText(target, pos, child.from);
-			render(target, child);
+			const pair = inlineHtml(child, source);
+			if (pair && pair.from >= from && pair.to <= to) {
+				if (child.from === pair.from) {
+					const element = doc.createElement(pair.tagName);
+					if (pair.color) element.style.color = pair.color;
+					sourceRanges.set(element, { from: pair.from, to: pair.to });
+					target = target.appendChild(element);
+				} else {
+					target = target.parentElement!;
+				}
+			} else {
+				render(target, child);
+			}
 			pos = child.to;
 		}
 		appendText(target, pos, to);

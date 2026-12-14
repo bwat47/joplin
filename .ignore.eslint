@@ -1264,6 +1264,7 @@ packages/editor/CodeMirror/extensions/rendering/tables/tableAlignmentExtension.j
 packages/editor/CodeMirror/extensions/rendering/tables/tableDecorationField.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSource.js
 packages/editor/CodeMirror/extensions/rendering/types.js
+packages/editor/CodeMirror/extensions/rendering/utils/inlineHtml.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeBlockReplaceExtension.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeHideReplaceExtension.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeInlineReplaceExtension.test.js

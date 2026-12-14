@@ -84,6 +84,33 @@ describe('renderTables', () => {
 		expect(div.textContent).toBe('line1line2');
 	});
 
+	test.each([
+		['H<sub>2</sub>O and x<SUP>2</SUP>', 'H<sub>2</sub>O and x<sup>2</sup>'],
+		['<strike>**old** <sup>2</sup></strike>', '<strike><strong>old</strong> <sup>2</sup></strike>'],
+		['*<sub>a<sub>b</sub>c</sub>*', '<em><sub>a<sub>b</sub>c</sub></em>'],
+		['<sup>a<br>b\\|c</sup>', '<sup>a<br>b|c</sup>'],
+	])('renders supported inline HTML in %s', (source, expected) => {
+		const div = document.createElement('div');
+		renderInlineMarkdown(div, source);
+		expect(div.innerHTML).toBe(expected);
+	});
+
+	test('applies only the supported color from inline HTML', () => {
+		const div = document.createElement('div');
+		renderInlineMarkdown(div, '<span onclick="test()" style="position:fixed; color: red;">**red**</span><sup id="test">2</sup>');
+		expect(div.innerHTML).toBe('<span style="color: red;"><strong>red</strong></span><sup>2</sup>');
+	});
+
+	test.each(['<sup>x', '<sub></sub>', '<strike> </strike>', '<sup />', '<sup>x</sub>', '<sup><sub>x</sup></sub>'])(
+		'keeps incomplete or empty HTML visible in %s', source => {
+			const div = document.createElement('div');
+			renderInlineMarkdown(div, source, EditorState.create({ extensions: syntaxHighlighting(classHighlighter) }));
+			expect(div.textContent).toBe(source);
+			expect(div.querySelector('sup, sub, strike')).toBeNull();
+			expect(div.querySelector('.cm-htmlTag')).not.toBeNull();
+		},
+	);
+
 	test('renderInlineMarkdown should not let raw HTML through', () => {
 		const div = document.createElement('div');
 		renderInlineMarkdown(div, '<script>alert(1)</script>');
@@ -139,17 +166,17 @@ describe('renderTables', () => {
 			editorSettingsFacet.of(settings), createHighlighting(settings.themeData), syntaxHighlighting(classHighlighter),
 		] });
 		const div = document.createElement('div');
-		const source = '[label] https://example.com [^1] $x+2$ <sup title="test">2</sup>';
+		const source = '[label] https://example.com [^1] $x+2$ <small title="test">2</small>';
 		renderInlineMarkdown(div, `**bold** ${source}`, state);
 		expect(div.textContent).toBe(`bold ${source}`);
 		expect(div.querySelector('strong')?.textContent).toBe('bold');
-		expect(div.querySelector('a, sup')).toBeNull();
+		expect(div.querySelector('a, small')).toBeNull();
 		expect(div.querySelector('.tok-link.tok-meta')?.textContent).toBe('[');
 		expect([...div.querySelectorAll('.tok-link')].map(el => el.textContent).join('')).toBe('[label][^1]');
 		expect(div.querySelector('.cm-url .tok-url')?.textContent).toBe('https://example.com');
 		expect(div.querySelector('.cm-inlineMath')?.textContent).toBe('$x+2$');
 		expect(div.querySelector('.cm-inlineMath .tok-number')?.textContent).toBe('2');
-		expect(div.querySelector('.cm-htmlTag .tok-typeName')?.textContent).toBe('sup');
+		expect(div.querySelector('.cm-htmlTag .tok-typeName')?.textContent).toBe('small');
 		expect(div.querySelector('.cm-htmlTag .tok-string')?.textContent).toBe('"test"');
 	});
 
