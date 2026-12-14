@@ -5,7 +5,7 @@
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
-import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, resolveTableSource } from '../utils/markdown/tableUtils';
+import { parseTable, serializeTable, addRow, addColumn, deleteRow, deleteColumn, resolveTableSource, Table } from '../utils/markdown/tableUtils';
 import { getActiveCell, structuralTableEdit } from '../extensions/rendering/tables/activeCellState';
 import { moveToAdjacentCell, replaceTable } from '../extensions/rendering/tables/cellCommands';
 import { findTableAt } from '../extensions/rendering/tables/tableSource';
@@ -101,22 +101,22 @@ const getTableDimensions = (tableRange: TableRange): { rows: number; cols: numbe
 // Table editing commands
 // ---------------------------------------------------------------------------
 
-// Replace the table text in the document with new table text,
+// Replace the table in the document with a new table,
 // and move the cursor to the specified cell in the same transaction.
 // An active table cell editor follows the cursor to the target.
 const replaceTableAndMoveCursor = (
 	view: EditorView,
 	tableRange: TableRange,
-	newTableText: string,
+	newTable: Table,
 	targetRow: number,
 	targetCol: number,
 ): boolean => {
 	if (getActiveCell(view.state)) {
-		const table = parseTable(newTableText);
 		const source = findTableAt(view.state.doc, tableRange.from);
-		if (table && source) return replaceTable(view, source, table, { row: targetRow, column: targetCol });
+		if (source) return replaceTable(view, source, newTable, { row: targetRow, column: targetCol });
 	}
 
+	const newTableText = serializeTable(newTable);
 	const newRange: TableRange = { from: tableRange.from, to: tableRange.from + newTableText.length, text: newTableText };
 	const cellPos = getCellContentPosition(newRange, targetRow, targetCol);
 	view.dispatch({
@@ -143,11 +143,10 @@ export const tableAddRow = (view: EditorView): boolean => {
 	// row 1 = first body row → insert after body index 0
 	const bodyRowIndex = cell.row === 0 ? -1 : cell.row - 1;
 	const newTable = addRow(table, bodyRowIndex);
-	const newText = serializeTable(newTable);
 
 	// Move cursor to the new row
 	const newRowIndex = cell.row === 0 ? 1 : cell.row + 1;
-	return replaceTableAndMoveCursor(view, tableRange, newText, newRowIndex, 0);
+	return replaceTableAndMoveCursor(view, tableRange, newTable, newRowIndex, 0);
 };
 
 // Add a column to the right of the current cursor position.
@@ -162,9 +161,8 @@ export const tableAddColumn = (view: EditorView): boolean => {
 	if (!cell) return false;
 
 	const newTable = addColumn(table, cell.col);
-	const newText = serializeTable(newTable);
 
-	return replaceTableAndMoveCursor(view, tableRange, newText, cell.row, cell.col + 1);
+	return replaceTableAndMoveCursor(view, tableRange, newTable, cell.row, cell.col + 1);
 };
 
 // Delete the current row.
@@ -194,11 +192,9 @@ export const tableDeleteRow = (view: EditorView): boolean => {
 	const newTable = deleteRow(table, bodyRowIndex);
 	if (!newTable) return false;
 
-	const newText = serializeTable(newTable);
-
 	// Move cursor to previous row or header
 	const newRow = Math.min(cell.row, newTable.body.length);
-	return replaceTableAndMoveCursor(view, tableRange, newText, newRow, cell.col);
+	return replaceTableAndMoveCursor(view, tableRange, newTable, newRow, cell.col);
 };
 
 // Delete the current column.
@@ -216,11 +212,9 @@ export const tableDeleteColumn = (view: EditorView): boolean => {
 	const newTable = deleteColumn(table, cell.col);
 	if (!newTable) return false;
 
-	const newText = serializeTable(newTable);
-
 	// Move cursor to previous column or stay at same position
 	const newCol = Math.min(cell.col, newTable.header.cells.length - 1);
-	return replaceTableAndMoveCursor(view, tableRange, newText, cell.row, newCol);
+	return replaceTableAndMoveCursor(view, tableRange, newTable, cell.row, newCol);
 };
 
 // Move the cursor to the next cell (Tab behavior).
@@ -250,8 +244,7 @@ export const tableNextCell = (view: EditorView): boolean => {
 		if (!table) return false;
 
 		const newTable = addRow(table, table.body.length - 1);
-		const newText = serializeTable(newTable);
-		return replaceTableAndMoveCursor(view, tableRange, newText, nextRow, 0);
+		return replaceTableAndMoveCursor(view, tableRange, newTable, nextRow, 0);
 	}
 
 	// Move cursor to the target cell
