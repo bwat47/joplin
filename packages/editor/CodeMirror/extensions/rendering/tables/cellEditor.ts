@@ -17,8 +17,8 @@ import { historySelection } from './tableHistoryExtension';
 import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
+import { findTableContainer, getContainerFrom, tableContainerClass } from './tableDom';
 
-export const tableContainerClass = 'cm-tw';
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
 const maxMountAttempts = 3;
@@ -26,20 +26,8 @@ const inlinePreview = new Compartment();
 const noPreview: Extension = [];
 const previewExtensions = (state: EditorState) => state.facet(editorSettingsFacet)?.inlineRenderingEnabled ? inlineRenderingExtensions : noPreview;
 
-export const getContainerFrom = (view: EditorView, container: Element) => {
-	try {
-		return view.posAtDOM(container);
-	} catch (_error) {
-		return -1;
-	}
-};
-
 const findCellElement = (view: EditorView, tableFrom: number, row: number, column: number) => {
-	for (const container of view.contentDOM.querySelectorAll(`.${tableContainerClass}`)) {
-		if (getContainerFrom(view, container) !== tableFrom) continue;
-		return container.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${column}"]`);
-	}
-	return null;
+	return findTableContainer(view, tableFrom)?.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${column}"]`) ?? null;
 };
 
 // `pos` is relative to the table widget's start.

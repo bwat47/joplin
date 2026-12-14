@@ -20,7 +20,8 @@ import { activeCellField, getActiveCell, tableRangeAt, tableSourceAt } from './t
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableDecorationField from './tables/tableDecorationField';
-import { activeCellClass, activeCellCoords, cellEditorPlugin, getContainerFrom, tableContainerClass } from './tables/cellEditor';
+import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
+import { getContainerFrom, tableContainerClass, TableHeight } from './tables/tableDom';
 import { CellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
@@ -30,8 +31,6 @@ const CELL = 'cm-tw-c';
 const HDR = 'cm-tw-h';
 const CTX = 'cm-tw-ctx';
 
-const heightObservers = new WeakMap<HTMLElement, ResizeObserver>();
-
 // The widget DOM is reused while its table is edited, so handlers resolve the current source
 // at event time instead of capturing positions or a table snapshot.
 const currentTableSource = (view: EditorView, container: Element) => {
@@ -40,7 +39,7 @@ const currentTableSource = (view: EditorView, container: Element) => {
 
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
-	private readonly measurement: { height: number };
+	private readonly measurement: TableHeight;
 
 	public constructor(
 		private source: TableSource,
@@ -51,25 +50,26 @@ class TableWidget extends WidgetType {
 		private reuseActiveDOM = false,
 	) {
 		super();
-		this.measurement = previous instanceof TableWidget ? previous.measurement : { height: -1 };
+		this.measurement = previous instanceof TableWidget ? previous.measurement : new TableHeight();
 	}
 
 	public eq(other: TableWidget) {
-		// Syntax options and theme classes are part of the rendered DOM.
+		// CodeMirror can recycle DOM between identical tables as they scroll in and out
+		// of view. Its ResizeObserver must still write to this table's measurement.
+		if (this.measurement !== other.measurement) return false;
 		return this.source.text === other.source.text && this.readOnly === other.readOnly && this.settings === other.settings;
 	}
 
-	public updateDOM(dom: HTMLElement) {
-		return this.reuseActiveDOM && !!dom.querySelector(`.${activeCellClass}`);
+	public updateDOM(dom: HTMLElement, _view: EditorView, previous: TableWidget) {
+		return this.reuseActiveDOM && this.measurement === previous.measurement && !!dom.querySelector(`.${activeCellClass}`);
 	}
 
 	public get estimatedHeight() {
-		return this.measurement.height;
+		return this.measurement.estimate;
 	}
 
 	public destroy(dom: HTMLElement) {
-		heightObservers.get(dom)?.disconnect();
-		heightObservers.delete(dom);
+		this.measurement.stopObserving(dom);
 	}
 
 	// CodeMirror passes a position relative to this widget. Prefer exact caret
@@ -381,19 +381,7 @@ class TableWidget extends WidgetType {
 			}, 0);
 		};
 
-		// Observe wrapping and cell edits even when updateDOM keeps this container.
-		const measurement = this.measurement;
-		const measure = () => {
-			const height = container.offsetHeight;
-			if (height > 0) measurement.height = height;
-		};
-		if (win.ResizeObserver) {
-			const observer = new win.ResizeObserver(measure);
-			observer.observe(container, { box: 'border-box' });
-			heightObservers.set(container, observer);
-		} else {
-			win.requestAnimationFrame(measure);
-		}
+		this.measurement.observe(container);
 
 		// Scrollbar clicks must not move focus out of the active cell editor.
 		container.addEventListener('mousedown', (e) => {

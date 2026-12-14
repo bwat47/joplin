@@ -11,7 +11,7 @@ import createTestEditor from '../../../testing/createTestEditor';
 import renderTables from '../renderTables';
 import { getActiveCell } from './activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
-import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
+import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow, tableNextCell } from '../../../editorCommands/tableCommands';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap, EditorSettings } from '../../../../types';
@@ -127,13 +127,80 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
 	});
 
-	test('keeps the measured table height through normalization and consecutive edits', async () => {
+	test('identical tables keep separate resize observers', async () => {
+		const source = '| a | b |\n|---|---|\n| x | y |';
+		editor = await createEditor(`${source}\n\n${source}`);
+		const first = editor.lineBlockAt(0).widget!;
+		const second = editor.lineBlockAt(editor.state.doc.length).widget!;
+		// CodeMirror can recycle an equal widget's DOM when scrolling between tables.
+		expect(first.eq(second)).toBe(false);
+	});
+
+	test('entering the last cell by keyboard before the first measurement preserves the table height', async () => {
+		const source = '| a | b |\n|---|---|\n| x | y |';
+		editor = await createEditor(source);
+		editor.dispatch({ selection: EditorSelection.cursor(source.length) });
+		Object.defineProperty(editor.dom.querySelector('.cm-tw'), 'offsetHeight', { value: 9000 });
+
+		await pressKey(editor, 'ArrowLeft');
+
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(editor.state.doc.toString()).not.toBe(source);
+		expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
+	});
+
+	test.each([tableAddRow, tableAddColumn, tableDeleteRow, tableDeleteColumn, tableNextCell])(
+		'preserves height on first command %p without an active cell', async command => {
+			const source = '| a | b |\n|---|---|\n| x | y |\n| z | w |';
+			editor = await createEditor(source);
+			editor.dispatch({ selection: EditorSelection.cursor(source.length) });
+			Object.defineProperty(editor.dom.querySelector('.cm-tw'), 'offsetHeight', { value: 9000 });
+
+			expect(command(editor)).toBe(true);
+			expect(getActiveCell(editor.state)).toBeNull();
+			expect(editor.state.doc.toString()).not.toBe(source);
+			expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
+		},
+	);
+
+	test('direct edits, undo and redo use the latest mounted height before resize callbacks', async () => {
+		const source = '| a | b |\n|---|---|\n| x | y |';
+		editor = await createEditor(source);
+		const edit = () => editor.dispatch({ changes: { from: source.indexOf('x'), insert: 'more' }, userEvent: 'input.type' });
+		let height = 9000;
+		for (const command of [edit, undo, redo]) {
+			height += 100;
+			Object.defineProperty(editor.dom.querySelector('.cm-tw'), 'offsetHeight', { value: height });
+			const before = editor.state.doc;
+			command(editor);
+			expect(editor.state.doc).not.toBe(before);
+			expect(editor.contentHeight).toBeGreaterThanOrEqual(height);
+		}
+	});
+
+	test('adding a row before the first resize callback preserves the table height', async () => {
+		editor = await createEditor('| a | b |\n|---|---|\n| x | y |');
+		const table = editor.dom.querySelector('.cm-tw')!;
+		Object.defineProperty(table, 'offsetHeight', { value: 9000 });
+		table.querySelector('[data-row="1"] .cm-tw-ar')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+		await flush();
+
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
+		expect(editor.lineBlockAt(editor.state.doc.length).widget!.estimatedHeight).toBe(9000);
+	});
+
+	test.each(['before', 'after'])('keeps the table height through normalization and consecutive edits when clicked %s the first measurement', async timing => {
 		const source = '| a | b |\n|---|---|\n| x | y |';
 		editor = await createEditor(source);
 		// JSDOM has no layout. Simulate a tall table before opening the cell.
 		const table = editor.dom.querySelector('.cm-tw');
-		Object.defineProperty(table, 'offsetHeight', { value: 9000 });
-		await new Promise(requestAnimationFrame);
+		Object.defineProperty(table, 'offsetHeight', { value: 9000, configurable: true });
+		if (timing === 'after') {
+			await new Promise(requestAnimationFrame);
+			// A lazy read of estimatedHeight must not mask a missing asynchronous measurement.
+			Object.defineProperty(table, 'offsetHeight', { value: 0 });
+			expect(editor.lineBlockAt(0).widget!.estimatedHeight).toBe(9000);
+		}
 
 		const nested = await openCellByClick(editor, 1, 0);
 		expect(editor.state.doc.toString()).not.toBe(source);

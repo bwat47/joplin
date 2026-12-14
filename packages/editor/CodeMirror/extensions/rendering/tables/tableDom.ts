@@ -1,0 +1,59 @@
+import { EditorView } from '@codemirror/view';
+
+export const tableContainerClass = 'cm-tw';
+
+export const getContainerFrom = (view: EditorView, container: Element) => {
+	try {
+		return view.posAtDOM(container);
+	} catch (_error) {
+		return -1;
+	}
+};
+
+export const findTableContainer = (view: EditorView, tableFrom: number) => {
+	for (const container of view.contentDOM.querySelectorAll<HTMLElement>(`.${tableContainerClass}`)) {
+		if (getContainerFrom(view, container) === tableFrom) return container;
+	}
+	return null;
+};
+
+// Shared by successive widgets for the same table. CodeMirror asks for the replacement's
+// height before removing the old DOM, including for history and direct document edits.
+export class TableHeight {
+	private height = -1;
+	private pending: HTMLElement | null = null;
+	private observers = new WeakMap<HTMLElement, ResizeObserver>();
+
+	public get estimate() {
+		// A newly mounted table may have wrapped differently since it was last visible.
+		if (this.pending) this.measure(this.pending);
+		return this.height;
+	}
+
+	private measure(container: HTMLElement) {
+		const height = container.offsetHeight;
+		if (height <= 0) return;
+		this.height = height;
+		if (this.pending === container) this.pending = null;
+	}
+
+	public observe(container: HTMLElement) {
+		this.pending = container;
+		const win = container.ownerDocument.defaultView!;
+		if (win.ResizeObserver) {
+			const observer = new win.ResizeObserver(() => this.measure(container));
+			observer.observe(container, { box: 'border-box' });
+			this.observers.set(container, observer);
+		} else {
+			win.requestAnimationFrame(() => {
+				if (this.pending === container) this.measure(container);
+			});
+		}
+	}
+
+	public stopObserving(container: HTMLElement) {
+		if (this.pending === container) this.pending = null;
+		this.observers.get(container)?.disconnect();
+		this.observers.delete(container);
+	}
+}
