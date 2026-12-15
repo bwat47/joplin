@@ -3,7 +3,6 @@ import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemir
 import { EditorView } from '@codemirror/view';
 import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from './activeCellState';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
-import { nextOpenId } from './cellCommands';
 
 interface CellSnapshot {
 	session: ActiveCellSession;
@@ -93,13 +92,10 @@ const restoreHistory = EditorState.transactionExtender.of((tr: Transaction) => {
 
 	const { session, selection } = target;
 	if (session.tableTo > tr.newDoc.length) return null;
-	const current = getActiveCell(tr.startState);
-	const same = !structural && current?.layoutId === session.layoutId;
-	const pendingOpenId = same ? current.pendingOpenId : nextOpenId();
 	return {
 		annotations,
 		effects: [
-			openCellEffect.of({ ...session, pendingOpenId }),
+			openCellEffect.of(session),
 			cellRangeEffect.of({ from: session.from, to: session.to }),
 			historySelection.of(selection),
 			EditorView.scrollIntoView(selection.main.head),

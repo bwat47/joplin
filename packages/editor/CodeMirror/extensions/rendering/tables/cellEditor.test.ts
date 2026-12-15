@@ -1,3 +1,4 @@
+import * as tableDom from './tableDom';
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -10,10 +11,41 @@ import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import waitFor from '@joplin/lib/testing/waitFor';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, flush, nextFrame, openCellByClick, pressKey, rootCommand, simpleTable, type } from './tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, flush, openCellByClick, pressKey, rootCommand, simpleTable, type } from './tableTestUtils';
 
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
+
+	test('a delayed table mounts on the next view update', async () => {
+		const editor = await createEditor(simpleTable);
+		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
+		try {
+			await openCellByClick(editor, 1, 0);
+			expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+			expect(cellEditor(editor)).toBeNull();
+		} finally {
+			lookup.mockRestore();
+		}
+
+		editor.dispatch({ selection: editor.state.selection });
+		await flush();
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('x');
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+	});
+
+	test('an unavailable table does not trap keyboard navigation', async () => {
+		const editor = await createEditor(simpleTable);
+		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
+		try {
+			await openCellByClick(editor, 1, 0);
+			const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+			editor.contentDOM.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(false);
+			expect(getActiveCell(editor.state)).toBeNull();
+		} finally {
+			lookup.mockRestore();
+		}
+	});
 
 	test.each(['Next paragraph', 'Escaped \\| pipe', 'Text | more', 'Text |\n| later | row |', '# Heading | more', '- List | item', 'Paragraph\nmore | text'])(
 		'opening and editing a table preserves the following block "%s"', async following => {
@@ -517,6 +549,23 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.toString()).toBe(after);
 	});
 
+	test.each([
+		{ key: 'Enter', row: 7, column: 1, line: '|     | new |' },
+		{ key: 'Tab', row: 4, column: 1, line: '|     | new |' },
+	])('repeated $key keeps focus in the destination cell for immediate typing', async ({ key, row, column, line }) => {
+		const editor = await createEditor(simpleTable);
+		await openCellByClick(editor, 1, 1);
+		for (let i = 0; i < 6; i++) {
+			expect(cellEditor(editor)!.hasFocus).toBe(true);
+			await pressKey(cellEditor(editor)!, key, { repeat: i > 0 });
+		}
+		expect(getActiveCell(editor.state)).toMatchObject({ row, column });
+		const nested = cellEditor(editor)!;
+		expect(nested.hasFocus).toBe(true);
+		type(nested, 'new');
+		expect(editor.state.doc.line(row + 2).text).toBe(line);
+	});
+
 	test('a pending open should be cancelled when focus moves elsewhere first', async () => {
 		const editor = await createEditor(simpleTable);
 		const input = document.createElement('input');
@@ -541,7 +590,6 @@ describe('cellEditor', () => {
 	test('a tap after the table should close the cell and move the cursor there', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| x | y |\n\nafter');
 		await openCellByClick(editor, 1, 0);
-		await nextFrame();
 		// A tap focuses the root from a mousedown that CodeMirror ignores, then the browser places the selection.
 		const line = editor.domAtPos(editor.state.doc.length).node;
 		(line.nodeType === Node.TEXT_NODE ? line.parentElement! : line).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
@@ -558,7 +606,6 @@ describe('cellEditor', () => {
 	test('a refocus inside the table should return focus to the cell', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| x | y |\n\nafter');
 		await openCellByClick(editor, 1, 0);
-		await nextFrame();
 		focus('cellEditor.test', editor);
 		await waitFor(() => {
 			expect(cellEditor(editor)!.hasFocus).toBe(true);
@@ -568,7 +615,6 @@ describe('cellEditor', () => {
 	test('a command that focuses the root and then edits it should leave the cursor where the command put it', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| xy | y |');
 		const nested = await openCellByClick(editor, 1, 0);
-		await nextFrame();
 		// Like the desktop link command: a prompt takes focus, then the root is focused and edited at once.
 		const input = document.createElement('input');
 		document.body.appendChild(input);

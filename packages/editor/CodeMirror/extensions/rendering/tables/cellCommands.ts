@@ -7,8 +7,7 @@ import { closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } f
 import { readActiveTable, readTableSource } from './tableSource';
 import { findTableDecoration } from './tableDecorationField';
 
-let nextRequestId = 1;
-export const nextOpenId = () => nextRequestId++;
+let nextLayoutId = 1;
 
 // Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
 const handOffFocus = (view: EditorView) => {
@@ -21,7 +20,6 @@ const handOffFocus = (view: EditorView) => {
 const sessionFor = (table: TableSource, target: CellLocation) => {
 	const cell = table.rows[target.row]?.cells[target.column];
 	if (!cell) return null;
-	const id = nextOpenId();
 	return {
 		tableFrom: table.from,
 		tableTo: table.to,
@@ -29,8 +27,7 @@ const sessionFor = (table: TableSource, target: CellLocation) => {
 		column: target.column,
 		from: cell.contentFrom,
 		to: cell.contentTo,
-		layoutId: id,
-		pendingOpenId: id,
+		layoutId: nextLayoutId++,
 	};
 };
 

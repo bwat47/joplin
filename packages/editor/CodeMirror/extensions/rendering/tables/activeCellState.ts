@@ -12,16 +12,13 @@ export interface ActiveCellSession {
 	column: number;
 	from: number;
 	to: number;
-	// Unique to this opening of a cell in a normalized table, even after focus settles.
+	// Unique to this opening of a cell in a normalized table.
 	layoutId: number;
-	pendingOpenId: number | undefined;
 }
 
 // Carries post-change coordinates, so it is never mapped.
 export const openCellEffect = StateEffect.define<ActiveCellSession>();
 export const closeCellEffect = StateEffect.define<null>();
-// Releases a pending open. Ignored unless it names the current request.
-export const settleOpenEffect = StateEffect.define<number>();
 // The cell editor knows its edits belong to the cell, so it states the exact new range.
 export const cellRangeEffect = StateEffect.define<TextRange>();
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
@@ -95,11 +92,9 @@ export const activeCellField = StateField.define<ActiveCellSession | null>({
 	create: () => null,
 	update(session, tr) {
 		let explicit: ActiveCellSession | null | undefined;
-		let settled: number | null = null;
 		for (const effect of tr.effects) {
 			if (effect.is(openCellEffect)) explicit = effect.value;
 			else if (effect.is(closeCellEffect) || effect.is(setNoteIdEffect)) explicit = null;
-			else if (effect.is(settleOpenEffect)) settled = effect.value;
 		}
 
 		if (explicit !== undefined) {
@@ -118,9 +113,6 @@ export const activeCellField = StateField.define<ActiveCellSession | null>({
 
 		if (session && (tr.state.readOnly || ((tr.docChanged || explicit) && !isSessionValid(tr.state, session)))) {
 			session = null;
-		}
-		if (session?.pendingOpenId && session.pendingOpenId === settled) {
-			session = { ...session, pendingOpenId: undefined };
 		}
 		return session;
 	},
