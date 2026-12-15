@@ -220,7 +220,7 @@ export const tableFromSource = (source: TableSource) => {
 	const { text, from, rows, columnCount, delimiter } = source;
 
 	// Pad the rendered table to its widest row without changing the source until
-	// the user edits it. Extra body cells get empty headers and default alignment.
+	// a cell is opened. Extra body cells get empty headers and default alignment.
 	const content = (cell: CellSourceRange) => text.slice(cell.contentFrom - from, cell.contentTo - from);
 	const [header, ...body] = rows.map(row => {
 		const cells = row.cells.map(cell => ({ content: content(cell) }));
