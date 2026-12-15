@@ -1,6 +1,8 @@
 import { EditorView } from '@codemirror/view';
+import { tableRangeAt, tableSourceAt } from './activeCellState';
 
 export const tableContainerClass = 'cm-tw';
+export const cellTextClass = 'cm-tw-text';
 
 export const getContainerFrom = (view: EditorView, container: Element) => {
 	try {
@@ -10,8 +12,20 @@ export const getContainerFrom = (view: EditorView, container: Element) => {
 	}
 };
 
+export const tableContainers = (view: EditorView) => {
+	return view.contentDOM.querySelectorAll<HTMLElement>(`.${tableContainerClass}`);
+};
+
+export const tableSourceForContainer = (view: EditorView, container: Element) => {
+	return tableSourceAt(view.state, getContainerFrom(view, container));
+};
+
+export const tableRangeForContainer = (view: EditorView, container: Element) => {
+	return tableRangeAt(view.state, getContainerFrom(view, container));
+};
+
 export const findTableContainer = (view: EditorView, tableFrom: number) => {
-	for (const container of view.contentDOM.querySelectorAll<HTMLElement>(`.${tableContainerClass}`)) {
+	for (const container of tableContainers(view)) {
 		if (getContainerFrom(view, container) === tableFrom) return container;
 	}
 	return null;

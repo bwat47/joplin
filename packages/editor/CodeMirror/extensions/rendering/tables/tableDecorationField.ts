@@ -6,13 +6,13 @@ import { TableSource } from '../../../utils/markdown/tableUtils';
 import { getActiveCell, cellRangeEffect, structuralTableEdit } from './activeCellState';
 import { getTableRange, readActiveTable, readTableSource } from './tableSource';
 
-type CreateTableWidget = (source: TableSource, state: EditorState, previous?: WidgetType, reuseActiveDOM?: boolean)=> WidgetType;
+type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 
-const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet = Decoration.none, reuseActiveDOM = false) => {
+const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, reuseActiveDOM: boolean) => {
 	const ranges: Range<Decoration>[] = [];
-	const addTable = (source: TableSource, reuseDOM = false) => {
+	const addTable = (source: TableSource, reuseDOM: boolean) => {
 		// Even a whole-table replacement can reuse the previous measurement.
-		const old = findDecorationAt(previous, source.from);
+		const old = findTableDecoration(previous, source.from, 'from');
 		const widget = createWidget(source, state, old?.value.spec.widget, reuseDOM);
 		ranges.push(Decoration.replace({ widget, block: true }).range(source.from, source.to));
 	};
@@ -27,17 +27,17 @@ const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, p
 			if (active && node.from <= active.to && node.to >= active.from) return false;
 			const range = getTableRange(state, node.node);
 			const source = range && readTableSource(state.doc, range);
-			if (source) addTable(source);
+			if (source) addTable(source, false);
 			return false;
 		},
 	});
 	return Decoration.set(ranges, true);
 };
 
-const findDecorationAt = (decorations: DecorationSet, from: number) => {
+export const findTableDecoration = (decorations: DecorationSet, pos: number, side: 'from' | 'to') => {
 	let found: Range<Decoration> | null = null;
-	decorations.between(from, from, (decorationFrom, decorationTo, value) => {
-		if (decorationFrom === from) found = value.range(decorationFrom, decorationTo);
+	decorations.between(pos, pos, (from, to, value) => {
+		if (side === 'from' ? from === pos : to === pos) found = value.range(from, to);
 	});
 	return found as Range<Decoration> | null;
 };
@@ -62,7 +62,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 
 const tableDecorationField = (createWidget: CreateTableWidget) => {
 	const field = StateField.define<DecorationSet>({
-		create: state => buildDecorations(state, createWidget),
+		create: state => buildDecorations(state, createWidget, Decoration.none, false),
 		update(decorations, tr) {
 			const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
 			const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;

@@ -2,7 +2,7 @@ import { html } from '@codemirror/lang-html';
 import { markdown } from '@codemirror/lang-markdown';
 import { Command } from '@codemirror/view';
 import lookUpLanguage from './utils/markdown/codeBlockLanguages/lookUpLanguage';
-import { Autolink, MarkdownExtension, Strikethrough, GFM as GitHubFlavoredMarkdownExtension } from '@lezer/markdown';
+import { Autolink, Strikethrough, GFM as GitHubFlavoredMarkdownExtension } from '@lezer/markdown';
 import markdownMathExtension, { inlineMathConfig } from './extensions/markdownMathExtension';
 import markdownHighlightExtension, { markdownInsertExtension } from './extensions/markdownHighlightExtension';
 import markdownFrontMatterExtension from './extensions/markdownFrontMatterExtension';
@@ -20,7 +20,7 @@ export const inlineFormattingBindings: readonly (readonly [string, Command])[] =
 	['Mod-k', showLinkEditor],
 ];
 
-const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean): MarkdownExtension => [
+const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean) => [
 	// A cell's lines are separated by <br> in the note. Block markers on
 	// those lines are literal text, even when the cursor moves away.
 	inlineOnly ? [
@@ -32,12 +32,11 @@ const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean
 	] : [GitHubFlavoredMarkdownExtension, markdownFrontMatterExtension],
 	settings?.markdownMarkEnabled ? markdownHighlightExtension : [],
 	settings?.markdownInsertEnabled ? markdownInsertExtension : [],
-	// Don't highlight KaTeX if the user disabled it
 	settings?.katexEnabled ? (inlineOnly ? inlineMathConfig : markdownMathExtension) : [],
 ];
 
 // The main editor and the table cell editor supply their own keymaps.
-export const markdownLanguageExtension = (settings: EditorSettings, inlineOnly = false) => {
+export const markdownLanguageExtension = (settings: EditorSettings, inlineOnly: boolean) => {
 	return markdown({
 		extensions: markdownExtensions(settings, inlineOnly),
 		codeLanguages: lookUpLanguage,

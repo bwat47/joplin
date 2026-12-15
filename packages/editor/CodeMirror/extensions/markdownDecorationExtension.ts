@@ -160,7 +160,8 @@ const nodeNameToMarkDecoration: Record<string, Decoration> = {
 
 // Static table cells share the inline styles without installing a view plugin.
 export const markdownMarkClass = (nodeName: string): string | undefined => {
-	return nodeNameToMarkDecoration[nodeName]?.spec.attributes?.class;
+	if (!Object.prototype.hasOwnProperty.call(nodeNameToMarkDecoration, nodeName)) return undefined;
+	return nodeNameToMarkDecoration[nodeName].spec.attributes?.class;
 };
 
 const multilineNodes = {

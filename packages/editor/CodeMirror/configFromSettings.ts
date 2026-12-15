@@ -34,7 +34,7 @@ const configFromSettings = (settings: EditorSettings, context: RenderedContentCo
 		const language = settings.language;
 		if (language === EditorLanguageType.Markdown) {
 			return [
-				markdownLanguageExtension(settings),
+				markdownLanguageExtension(settings, false),
 				markdownLanguage.data.compute([closingFencedBlock], state => {
 					// Don't auto-complete `s when closing a code block.
 					// See https://github.com/laurent22/joplin/issues/12569.
@@ -95,12 +95,15 @@ const configFromSettings = (settings: EditorSettings, context: RenderedContentCo
 
 	// Only enable in-editor rendering for Markdown notes. In-editor rendering can result in
 	// confusing output in HTML notes (e.g. some, but not most, tags hidden).
-	if (settings.inlineRenderingEnabled && settings.language === EditorLanguageType.Markdown) {
-		extensions.push(renderingExtension(context, settings.tableEditingEnabled));
-	} else if (settings.tableEditingEnabled && settings.language === EditorLanguageType.Markdown) {
-		// Table editing can work independently of inline rendering so users
-		// who disable inline rendering can still use the interactive widget.
-		extensions.push(renderTables(context));
+	if (settings.language === EditorLanguageType.Markdown) {
+		if (settings.inlineRenderingEnabled) {
+			extensions.push(renderingExtension());
+		}
+		if (settings.tableEditingEnabled) {
+			// Table editing can work independently of inline rendering so users
+			// who disable inline rendering can still use the interactive widget.
+			extensions.push(renderTables(context));
+		}
 	}
 
 	if (settings.imageRenderingEnabled) {

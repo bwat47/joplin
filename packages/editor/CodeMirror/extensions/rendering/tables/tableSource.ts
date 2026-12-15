@@ -1,18 +1,16 @@
 import { syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
 import { EditorState, Text } from '@codemirror/state';
 import { SyntaxNode } from '@lezer/common';
-import { resolveTableSource } from '../../../utils/markdown/tableUtils';
+import { resolveTableSource, TextRange } from '../../../utils/markdown/tableUtils';
 
-interface TableRange {
-	from: number;
-	to: number;
+interface TableBounds {
+	tableFrom: number;
+	tableTo: number;
 }
 
-// Lezer accepts ordinary text immediately below a table as more rows. Replacing
-// those lines with a widget would swallow typing and interrupt IME composition.
-// Require an unescaped pipe in each row. If the header starts with a pipe,
-// body rows must too, so typing "a | b" below the table stays outside it.
-export const getTableRange = (state: EditorState, node: SyntaxNode): TableRange | null => {
+// Lezer absorbs following lines as rows; require pipes matching the header's
+// leading-pipe style so typing below a table stays outside the widget.
+export const getTableRange = (state: EditorState, node: SyntaxNode) => {
 	// Rewriting a nested table would lose its list or blockquote prefixes.
 	if (node.parent?.name !== 'Document') return null;
 	const delimiter = node.getChild('TableDelimiter');
@@ -45,11 +43,11 @@ export const findTableRange = (state: EditorState, pos: number) => {
 	return range && pos >= range.from && pos <= range.to ? range : null;
 };
 
-export const readTableSource = (doc: Text, { from, to }: TableRange) => {
+export const readTableSource = (doc: Text, { from, to }: TextRange) => {
 	if (from < 0 || to > doc.length || from >= to || doc.lineAt(from).from !== from || doc.lineAt(to).to !== to) return null;
 	return resolveTableSource(doc.sliceString(from, to), from);
 };
 
 // A known table can be read even while the incremental parser is catching up.
-export const readActiveTable = (doc: Text, session: { tableFrom: number; tableTo: number }) =>
+export const readActiveTable = (doc: Text, session: TableBounds) =>
 	readTableSource(doc, { from: session.tableFrom, to: session.tableTo });

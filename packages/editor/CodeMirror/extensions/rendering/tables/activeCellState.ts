@@ -1,4 +1,5 @@
-import { Annotation, EditorState, MapMode, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { CellLocation, TextRange } from '../../../utils/markdown/tableUtils';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { findTableRange, readActiveTable, readTableSource } from './tableSource';
 
@@ -13,7 +14,7 @@ export interface ActiveCellSession {
 	to: number;
 	// Unique to this opening of a cell in a normalized table, even after focus settles.
 	layoutId: number;
-	pendingOpenId?: number;
+	pendingOpenId: number | undefined;
 }
 
 // Carries post-change coordinates, so it is never mapped.
@@ -22,21 +23,20 @@ export const closeCellEffect = StateEffect.define<null>();
 // Releases a pending open. Ignored unless it names the current request.
 export const settleOpenEffect = StateEffect.define<number>();
 // The cell editor knows its edits belong to the cell, so it states the exact new range.
-export const cellRangeEffect = StateEffect.define<{ from: number; to: number }>();
+export const cellRangeEffect = StateEffect.define<TextRange>();
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
 // Marks whole-table replacements. Old ranges are never mapped through them.
 // A control can also identify the scroll target when no cell was being edited.
-export type StructuralEdit = boolean | { row: number; column: number };
+export type StructuralEdit = boolean | CellLocation;
 export const structuralTableEdit = Annotation.define<StructuralEdit>();
 
 const isLayout = (text: string) => /^[ \t]*$/.test(text);
 
-// The session's cell, if the table is still rectangular and the session lies strictly inside the cell's gap.
 export const readSessionCell = (doc: Text, session: ActiveCellSession) => {
 	const table = readActiveTable(doc, session);
 	// External edits can remove rows' padding or change the table shape.
-	if (!table || table.rows.some(row => row.cells.length !== table.columnCount)) return null;
+	if (!table || table.delimiter.cells.length !== table.columnCount || table.rows.some(row => row.cells.length !== table.columnCount)) return null;
 	const cell = table.rows[session.row]?.cells[session.column];
 	if (!cell || session.from > session.to || session.from <= cell.gapFrom || session.to >= cell.gapTo) return null;
 	return { table, cell };
@@ -47,12 +47,24 @@ const isSessionValid = (state: EditorState, session: ActiveCellSession) => {
 	return !!cell && isLayout(state.doc.sliceString(cell.gapFrom, session.from)) && isLayout(state.doc.sliceString(session.to, cell.gapTo));
 };
 
-export const mapSession = (session: ActiveCellSession, tr: Transaction): ActiveCellSession | null => {
+export const selectionInCell = (range: TextRange, session: ActiveCellSession) => {
+	return range.from >= session.from && range.to <= session.to;
+};
+
+export const changesInCell = (changes: ChangeSet, session: ActiveCellSession) => {
+	let inside = true;
+	changes.iterChangedRanges((from, to) => {
+		if (from < session.from || to > session.to) inside = false;
+	});
+	return inside;
+};
+
+export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 	const tableFrom = tr.changes.mapPos(session.tableFrom, 1, MapMode.TrackDel);
 	const tableTo = tr.changes.mapPos(session.tableTo, -1, MapMode.TrackDel);
 	if (tableFrom === null || tableTo === null) return null;
 
-	let explicitRange: { from: number; to: number } | null = null;
+	let explicitRange: TextRange | null = null;
 	for (const effect of tr.effects) {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
 	}
@@ -69,9 +81,7 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction): ActiveC
 
 	// A coincident endpoint alone does not establish ownership. A root edit at an endpoint
 	// belongs to the cell only when it acts on a selection inside it (formatting, undo, redo).
-	const startSelection = tr.startState.selection.main;
-	const selectionInCell = startSelection.from >= session.from && startSelection.to <= session.to;
-	if (inside && (!touchesEndpoint || selectionInCell)) {
+	if (inside && (!touchesEndpoint || selectionInCell(tr.startState.selection.main, session))) {
 		return { ...session, tableFrom, tableTo, from: tr.changes.mapPos(session.from, -1), to: tr.changes.mapPos(session.to, 1) };
 	}
 	if (replacesRange) return null;
@@ -94,13 +104,16 @@ export const activeCellField = StateField.define<ActiveCellSession | null>({
 
 		if (explicit !== undefined) {
 			session = explicit;
-		} else if (session && tr.docChanged) {
-			session = tr.annotation(structuralTableEdit) ? null : mapSession(session, tr);
-		} else if (session && tr.selection && !tr.annotation(cellSyncAnnotation)) {
-			// The session ends once the selection leaves the table. A selection elsewhere in the
-			// table (for example at the widget boundary after a root focus) keeps it.
-			const selection = tr.state.selection.main;
-			if (selection.from < session.tableFrom || selection.to > session.tableTo) session = null;
+		} else {
+			if (session && tr.docChanged) {
+				session = tr.annotation(structuralTableEdit) ? null : mapSession(session, tr);
+			}
+			if (session && tr.selection && !tr.annotation(cellSyncAnnotation)) {
+				// The session ends once the selection leaves the table. A selection elsewhere in the
+				// table (for example at the widget boundary after a root focus) keeps it.
+				const selection = tr.state.selection.main;
+				if (selection.from < session.tableFrom || selection.to > session.tableTo) session = null;
+			}
 		}
 
 		if (session && (tr.state.readOnly || ((tr.docChanged || explicit) && !isSessionValid(tr.state, session)))) {

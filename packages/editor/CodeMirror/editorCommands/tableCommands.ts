@@ -1,12 +1,12 @@
 // Table editing commands for the CodeMirror Markdown editor.
-// These commands use the syntax tree to detect tables and manipulate them
-// using the pure utility functions from tableUtils.ts.
+// These commands detect tables via the syntax tree and manipulate them with
+// tableUtils.ts, coordinating with the rendered table cell editor when active.
 
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
-import { adjacentCell, cellAtPosition, tableFromSource, TableSource, addRow, addColumn, deleteRow, deleteColumn, resolveTableSource, Table } from '../utils/markdown/tableUtils';
-import { getActiveCell, structuralTableEdit, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
-import { moveToAdjacentCell, replaceTable, serializeReplacement } from '../extensions/rendering/tables/cellCommands';
+import { adjacentCell, cellAtPosition, CellLocation, tableFromSource, TableSource, addRow, addColumn, deleteRow, deleteColumn, Table } from '../utils/markdown/tableUtils';
+import { getActiveCell, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
+import { appendRowToSource, clampCellTarget, moveToAdjacentCell, replaceTable } from '../extensions/rendering/tables/cellCommands';
 
 // ---------------------------------------------------------------------------
 // Table context detection
@@ -14,7 +14,7 @@ import { moveToAdjacentCell, replaceTable, serializeReplacement } from '../exten
 
 export const getTableAtCursor = (state: EditorState) => tableSourceAt(state, state.selection.main.head);
 
-export const getCellAtCursor = (state: EditorState, source: TableSource) => cellAtPosition(source, state.selection.main.head);
+export const getCellAtCursor = (state: EditorState, source: TableSource) => cellAtPosition(source, state.selection.main.head, 'ignore');
 
 const getTableContext = (state: EditorState) => {
 	const source = getTableAtCursor(state);
@@ -26,28 +26,14 @@ const getTableContext = (state: EditorState) => {
 // Table editing commands
 // ---------------------------------------------------------------------------
 
-// Replace the table in the document with a new table,
-// and move the cursor to the specified cell in the same transaction.
 // An active table cell editor follows the cursor to the target.
 const replaceTableAndMoveCursor = (
 	view: EditorView,
 	source: TableSource,
-	newTable: Table,
-	targetRow: number,
-	targetCol: number,
-): boolean => {
-	if (getActiveCell(view.state)) {
-		return replaceTable(view, source, newTable, { row: targetRow, column: targetCol });
-	}
-
-	const { text, insert } = serializeReplacement(view.state.doc, source, newTable);
-	const cellPos = resolveTableSource(text, source.from)?.rows[targetRow]?.cells[targetCol]?.contentFrom;
-	view.dispatch({
-		changes: { from: source.from, to: source.to, insert },
-		selection: cellPos === undefined ? undefined : { anchor: cellPos },
-		annotations: structuralTableEdit.of(true),
-	});
-	return true;
+	newTable: Table | null,
+	target: CellLocation | null,
+) => {
+	return replaceTable(view, source, newTable, target, null, !!getActiveCell(view.state));
 };
 
 // Add a row below the current cursor position.
@@ -58,7 +44,7 @@ export const tableAddRow = (view: EditorView): boolean => {
 
 	// addRow uses body indices, so the header maps to -1.
 	const newTable = addRow(tableFromSource(source), cell.row - 1);
-	return replaceTableAndMoveCursor(view, source, newTable, cell.row + 1, 0);
+	return replaceTableAndMoveCursor(view, source, newTable, { row: cell.row + 1, column: 0 });
 };
 
 // Add a column to the right of the current cursor position.
@@ -69,7 +55,7 @@ export const tableAddColumn = (view: EditorView): boolean => {
 
 	const newTable = addColumn(tableFromSource(source), cell.column);
 
-	return replaceTableAndMoveCursor(view, source, newTable, cell.row, cell.column + 1);
+	return replaceTableAndMoveCursor(view, source, newTable, { row: cell.row, column: cell.column + 1 });
 };
 
 // Delete the current row.
@@ -82,37 +68,37 @@ export const tableDeleteRow = (view: EditorView): boolean => {
 
 	if (cell.row === 0) {
 		// Delete entire table when on header row
-		if (getActiveCell(view.state)) return replaceTable(view, source, null, null);
-		view.dispatch({
-			changes: { from: source.from, to: source.to, insert: '' },
-		});
-		return true;
+		return replaceTableAndMoveCursor(view, source, null, null);
 	}
 
 	const newTable = deleteRow(tableFromSource(source), cell.row - 1);
 	if (!newTable) return false;
 
 	// Move cursor to previous row or header
-	const newRow = Math.min(cell.row, newTable.body.length);
-	return replaceTableAndMoveCursor(view, source, newTable, newRow, cell.column);
+	const target = clampCellTarget(newTable, cell.row, cell.column);
+	return replaceTableAndMoveCursor(view, source, newTable, target);
 };
 
 // Delete the current column.
-// Returns false (no-op) if it would delete the last column.
+// If deleting the last column, the entire table is deleted.
 export const tableDeleteColumn = (view: EditorView): boolean => {
 	const ctx = getTableContext(view.state);
 	if (!ctx) return false;
 	const { source, cell } = ctx;
 
+	if (source.columnCount <= 1) {
+		return replaceTableAndMoveCursor(view, source, null, null);
+	}
+
 	const newTable = deleteColumn(tableFromSource(source), cell.column);
 	if (!newTable) return false;
 
 	// Move cursor to previous column or stay at same position
-	const newCol = Math.min(cell.column, newTable.header.cells.length - 1);
-	return replaceTableAndMoveCursor(view, source, newTable, cell.row, newCol);
+	const target = clampCellTarget(newTable, cell.row, cell.column);
+	return replaceTableAndMoveCursor(view, source, newTable, target);
 };
 
-const moveTableCursor = (view: EditorView, direction: 1 | -1): boolean => {
+const moveTableCursor = (view: EditorView, direction: 1 | -1) => {
 	if (getActiveCell(view.state)) return moveToAdjacentCell(view, direction);
 	const ctx = getTableContext(view.state);
 	if (!ctx) return false;
@@ -121,9 +107,7 @@ const moveTableCursor = (view: EditorView, direction: 1 | -1): boolean => {
 	const target = adjacentCell(cell, source.columnCount, direction);
 	if (!target) return false;
 	if (target.row >= source.rows.length) {
-		const table = tableFromSource(source);
-		const newTable = addRow(table, table.body.length - 1);
-		return replaceTableAndMoveCursor(view, source, newTable, target.row, target.column);
+		return replaceTableAndMoveCursor(view, source, appendRowToSource(source), target);
 	}
 
 	const cellPos = source.rows[target.row].cells[target.column]?.contentFrom;

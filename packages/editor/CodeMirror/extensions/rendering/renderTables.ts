@@ -8,7 +8,7 @@
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
 import {
-	cellAtPosition, tableFromSource, TableSource,
+	cellAtPosition, CellLocation, tableFromSource, TableSource,
 	addRow, addColumn, deleteRow, deleteColumn,
 	swapRows, swapColumns,
 	Table,
@@ -16,13 +16,13 @@ import {
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
-import { activeCellField, getActiveCell, tableRangeAt, tableSourceAt } from './tables/activeCellState';
+import { activeCellField, getActiveCell } from './tables/activeCellState';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
-import { getContainerFrom, tableContainerClass, TableHeight } from './tables/tableDom';
-import { CellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
+import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
+import { clampCellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 // Short class name prefix
@@ -31,11 +31,7 @@ const CELL = 'cm-tw-c';
 const HDR = 'cm-tw-h';
 const CTX = 'cm-tw-ctx';
 
-// The widget DOM is reused while its table is edited, so handlers resolve the current source
-// at event time instead of capturing positions or a table snapshot.
-const currentTableSource = (view: EditorView, container: Element) => {
-	return tableSourceAt(view.state, getContainerFrom(view, container));
-};
+const contextMenuClosers: WeakMap<HTMLElement, ()=> void> = new WeakMap();
 
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
@@ -46,8 +42,8 @@ class TableWidget extends WidgetType {
 		private context: RenderedContentContext,
 		private readOnly: boolean,
 		private settings: EditorSettings | null,
-		previous?: WidgetType,
-		private reuseActiveDOM = false,
+		previous: WidgetType | undefined,
+		private reuseActiveDOM: boolean,
 	) {
 		super();
 		this.measurement = previous instanceof TableWidget ? previous.measurement : new TableHeight();
@@ -69,6 +65,7 @@ class TableWidget extends WidgetType {
 	}
 
 	public destroy(dom: HTMLElement) {
+		contextMenuClosers.get(dom)?.();
 		this.measurement.stopObserving(dom);
 	}
 
@@ -104,33 +101,34 @@ class TableWidget extends WidgetType {
 
 		const tableEl = doc.createElement('table');
 
-		// Save the horizontal scroll position before a structural edit rebuilds
-		// the widget, then restore it on the rebuilt container.
 		const restoreScrollAfterRebuild = () => {
 			const scrollLeft = container.scrollLeft;
 			const from = getContainerFrom(view, container);
-			if (scrollLeft <= 0) return;
-			requestAnimationFrame(() => {
-				for (const c of view.contentDOM.querySelectorAll<HTMLElement>(`.${W}`)) {
-					if (getContainerFrom(view, c) === from) c.scrollLeft = scrollLeft;
-				}
+			if (scrollLeft <= 0 || from < 0) return;
+			win.requestAnimationFrame(() => {
+				const rebuilt = findTableContainer(view, from);
+				if (rebuilt) rebuilt.scrollLeft = scrollLeft;
 			});
 		};
 
 		// An edit returns null when it does not apply, or 'delete' to remove the table.
-		const applyStructuralEdit = (origin: CellTarget, edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellTarget) | null) => {
-			const source = currentTableSource(view, container);
+		const applyStructuralEdit = (origin: CellLocation, edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellLocation) | null) => {
+			const source = tableSourceForContainer(view, container);
 			const current = source && tableFromSource(source);
 			const next = current && edit(current);
 			if (!source || !next) return;
-			restoreScrollAfterRebuild();
-			if (next === 'delete') replaceTable(view, source, null, null, origin);
-			else replaceTable(view, source, next, target ? target(next) : null, origin);
+			if (next === 'delete') {
+				replaceTable(view, source, null, null, origin, true);
+			} else {
+				restoreScrollAfterRebuild();
+				replaceTable(view, source, next, target ? target(next) : null, origin, true);
+			}
 		};
 
-		const hasOpenLinkModifier = (e: MouseEvent) => {
+		const findModifiedLink = (e: MouseEvent) => {
 			const settings = view.state.facet(editorSettingsFacet);
-			return settings?.preferMacShortcuts ? e.metaKey : e.ctrlKey;
+			const modifier = settings?.preferMacShortcuts ? e.metaKey : e.ctrlKey;
+			return modifier ? (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]') ?? null : null;
 		};
 
 		// ---- Cell ----
@@ -143,20 +141,18 @@ class TableWidget extends WidgetType {
 
 			// Shows rendered inline markdown. The active cell hides it behind the cell editor.
 			const textDiv = doc.createElement('div');
-			textDiv.classList.add('cm-tw-text');
+			textDiv.classList.add(cellTextClass);
 			textDiv.contentEditable = 'false';
 			renderInlineMarkdown(textDiv, text, view.state);
 			el.appendChild(textDiv);
 
 			if (!this.readOnly) {
 				el.onmousedown = (e) => {
-					if (e.button !== 0) return;
-					const target = e.target as Element;
-					if (hasOpenLinkModifier(e) && target.closest('a[href]')) return;
+					if (e.button !== 0 || findModifiedLink(e)) return;
 					e.preventDefault();
 					const offset = cellOffsetAtPoint(textDiv, e.clientX, e.clientY);
-					const source = currentTableSource(view, container);
-					if (source) openCell(view, source, { row: r, column: c, offset });
+					const source = tableSourceForContainer(view, container);
+					if (source) openCell(view, source, { row: r, column: c }, offset);
 				};
 				el.oncontextmenu = (e) => showCtx(e, r, c);
 			}
@@ -233,7 +229,6 @@ class TableWidget extends WidgetType {
 		tableEl.appendChild(tbody);
 		container.appendChild(tableEl);
 
-
 		// ---- Highlight helpers ----
 		const highlightRow = (rowIdx: number) => {
 			if (rowIdx >= 0 && rowIdx < allCells.length) {
@@ -258,14 +253,32 @@ class TableWidget extends WidgetType {
 		// ---- Context menu ----
 		const showCtx = (e: MouseEvent, r: number, c: number) => {
 			e.preventDefault();
-			container.querySelector(`.${CTX}`)?.remove();
+			contextMenuClosers.get(container)?.();
 			clearHighlight();
+
+			// Dimensions come from the current source, not the snapshot this widget was built from.
+			const current = tableSourceForContainer(view, container);
+			if (!current) return;
 
 			const menu = doc.createElement('div');
 			menu.classList.add(CTX);
 			// Use viewport coordinates since the menu is position:fixed
 			menu.style.left = `${e.clientX}px`;
 			menu.style.top = `${e.clientY}px`;
+
+			let isOpen = true;
+			let timerId: number | null = null;
+			const close = () => {
+				if (!isOpen) return;
+				isOpen = false;
+				if (timerId !== null) win.clearTimeout(timerId);
+				if (contextMenuClosers.get(container) === close) contextMenuClosers.delete(container);
+				clearHighlight();
+				menu.remove();
+				doc.removeEventListener('mousedown', close);
+				win.removeEventListener('scroll', close, true);
+			};
+			contextMenuClosers.set(container, close);
 
 			type MenuItem = { icon: string; label: string; action: ()=> void; hlRow?: number; hlCol?: number; danger?: boolean };
 			type MenuEntry = MenuItem | 'divider';
@@ -274,26 +287,23 @@ class TableWidget extends WidgetType {
 			// also exist as a _() entry in the host's localisation table (desktop:
 			// gui/NoteEditor/NoteBody/CodeMirror/v6/utils/localisation.ts).
 			const _ = (text: string) => view.state.phrase(text);
-
-			// Dimensions come from the current source, not the snapshot this widget was built from.
-			const current = currentTableSource(view, container);
-			if (!current) return;
 			const cols = current.columnCount;
 			const bodyRows = current.rows.length - 1;
 
-			// Inserted and moved cells are opened. Deletions keep editing only if a cell was active.
+			// Inserted cells are opened. Moves and deletions keep editing only if a cell was active.
 			const keepEditing = !!getActiveCell(view.state);
-			const edit = (change: (t: Table)=> Table | 'delete' | null, target: (t: Table)=> CellTarget, opensCell = true) => () => {
+			const edit = (change: (t: Table)=> Table | 'delete' | null, target: (t: Table)=> CellLocation, opensCell: boolean) => () => {
 				applyStructuralEdit({ row: r, column: c }, change, opensCell || keepEditing ? target : null);
 			};
 
 			// Grouped into: insert, move, then delete, with dividers between.
-			const insertGroup: MenuItem[] = [
-				{ icon: '⤒', label: _('Insert row above'), action: edit(t => addRow(t, r <= 0 ? -1 : r - 2), () => ({ row: r <= 0 ? 1 : r, column: c })) },
-				{ icon: '⤓', label: _('Insert row below'), action: edit(t => addRow(t, r === 0 ? -1 : r - 1), () => ({ row: r + 1, column: c })) },
-				{ icon: '⇤', label: _('Insert column left'), action: edit(t => addColumn(t, c - 1), () => ({ row: r, column: c })) },
-				{ icon: '⇥', label: _('Insert column right'), action: edit(t => addColumn(t, c), () => ({ row: r, column: c + 1 })) },
-			];
+			const insertGroup: MenuItem[] = [];
+			if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit(t => addRow(t, r - 2), () => ({ row: r, column: c }), true) });
+			insertGroup.push(
+				{ icon: '⤓', label: _('Insert row below'), action: edit(t => addRow(t, r - 1), () => ({ row: r + 1, column: c }), true) },
+				{ icon: '⇤', label: _('Insert column left'), action: edit(t => addColumn(t, c - 1), () => ({ row: r, column: c }), true) },
+				{ icon: '⇥', label: _('Insert column right'), action: edit(t => addColumn(t, c), () => ({ row: r, column: c + 1 }), true) },
+			);
 
 			const moveGroup: MenuItem[] = [];
 			if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit(t => swapRows(t, r - 1, r - 2), () => ({ row: r - 1, column: c }), false), hlRow: r });
@@ -301,25 +311,24 @@ class TableWidget extends WidgetType {
 			if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit(t => swapColumns(t, c, c - 1), () => ({ row: r, column: c - 1 }), false), hlCol: c });
 			if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit(t => swapColumns(t, c, c + 1), () => ({ row: r, column: c + 1 }), false), hlCol: c });
 
-			const deleteGroup: MenuItem[] = [];
-			// Delete row: only for body rows (header row cannot be removed)
-			if (r > 0) {
-				deleteGroup.push({
+			const deleteGroup: MenuItem[] = [
+				// Delete row: header row → delete entire table, otherwise delete that body row
+				{
 					icon: '✕',
 					label: _('Delete row'),
 					danger: true,
-					action: edit(t => deleteRow(t, r - 1), t => ({ row: Math.min(r, t.body.length), column: c }), false),
+					action: edit(t => (r === 0 ? 'delete' : deleteRow(t, r - 1)), t => clampCellTarget(t, r, c), false),
 					hlRow: r,
-				});
-			}
-			// Delete column: last column → delete entire table, otherwise delete that column
-			deleteGroup.push({
-				icon: '✕',
-				label: _('Delete column'),
-				danger: true,
-				action: edit(t => (cols <= 1 ? 'delete' : deleteColumn(t, c)), t => ({ row: r, column: Math.min(c, t.header.cells.length - 1) }), false),
-				hlCol: c,
-			});
+				},
+				// Delete column: last column → delete entire table, otherwise delete that column
+				{
+					icon: '✕',
+					label: _('Delete column'),
+					danger: true,
+					action: edit(t => (cols <= 1 ? 'delete' : deleteColumn(t, c)), t => clampCellTarget(t, r, c), false),
+					hlCol: c,
+				},
+			];
 
 			const entries: MenuEntry[] = [];
 			for (const group of [insertGroup, moveGroup, deleteGroup]) {
@@ -355,8 +364,7 @@ class TableWidget extends WidgetType {
 				div.onmousedown = (ev) => {
 					ev.preventDefault();
 					ev.stopPropagation();
-					clearHighlight();
-					menu.remove();
+					close();
 					entry.action();
 				};
 				menu.appendChild(div);
@@ -368,13 +376,7 @@ class TableWidget extends WidgetType {
 			const vh = win.innerHeight;
 			if (menuRect.right > vw) menu.style.left = `${vw - menuRect.width - 4}px`;
 			if (menuRect.bottom > vh) menu.style.top = `${vh - menuRect.height - 4}px`;
-			const close = () => {
-				clearHighlight();
-				menu.remove();
-				doc.removeEventListener('mousedown', close);
-				win.removeEventListener('scroll', close, true);
-			};
-			setTimeout(() => {
+			timerId = win.setTimeout(() => {
 				doc.addEventListener('mousedown', close);
 				// Close menu on any scroll (capture phase catches scrollable parents)
 				win.addEventListener('scroll', close, true);
@@ -383,16 +385,14 @@ class TableWidget extends WidgetType {
 
 		this.measurement.observe(container);
 
-		// Scrollbar clicks must not move focus out of the active cell editor.
 		container.addEventListener('mousedown', (e) => {
-			if (e.target === container) e.preventDefault();
-		});
-
-		// Runs on mousedown, before the cell handler opens the cell, and
-		// preventDefault so the cell stays out of edit mode.
-		container.addEventListener('mousedown', (e) => {
-			if (!hasOpenLinkModifier(e)) return;
-			const anchor = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]');
+			// Scrollbar clicks must not move focus out of the active cell editor.
+			if (e.target === container) {
+				e.preventDefault();
+				return;
+			}
+			if (e.button !== 0) return;
+			const anchor = findModifiedLink(e);
 			if (!anchor) return;
 			e.preventDefault();
 			this.context.openLink(anchor.getAttribute('href')!);
@@ -401,9 +401,7 @@ class TableWidget extends WidgetType {
 		// Mousemove carries the live modifier state, so it can toggle the
 		// pointer cursor without separate keydown/keyup tracking.
 		container.addEventListener('mousemove', (e) => {
-			const overLink = hasOpenLinkModifier(e)
-				&& !!(e.target as Element | null)?.closest('a[href]');
-			container.classList.toggle('cm-tw-mod-link', overLink);
+			container.classList.toggle('cm-tw-mod-link', !!findModifiedLink(e));
 		});
 
 		return container;
@@ -436,14 +434,14 @@ const tableTheme = EditorView.theme({
 		borderRadius: '4px',
 	},
 	// Search match highlight on a cell whose text matches the active query.
-	['& .cm-tw-text.cm-tw-match']: {
+	[`& .${cellTextClass}.cm-tw-match`]: {
 		backgroundColor: 'var(--joplin-search-marker-background-color, rgba(255, 220, 0, 0.45))',
 		color: 'var(--joplin-search-marker-color, inherit)',
 	},
-	'& .cm-tw-text a[href]': {
+	[`& .${cellTextClass} a[href]`]: {
 		textDecoration: 'underline',
 	},
-	[`& .${W}.cm-tw-mod-link .cm-tw-text a[href]`]: {
+	[`& .${W}.cm-tw-mod-link .${cellTextClass} a[href]`]: {
 		cursor: 'pointer',
 	},
 
@@ -464,7 +462,7 @@ const tableTheme = EditorView.theme({
 	},
 	// Keep empty cells clickable and preserve whitespace in rendered Markdown.
 	// Matches the nested editor's lineWrapping white-space so text wraps the same when a cell opens.
-	'& .cm-tw-text': {
+	[`& .${cellTextClass}`]: {
 		minHeight: '1.2em',
 		cursor: 'text',
 		whiteSpace: 'break-spaces',
@@ -562,9 +560,6 @@ const tableTheme = EditorView.theme({
 		'& .cm-tw-ctx-danger': {
 			color: 'var(--joplin-destructive-color, #d3392c)',
 		},
-		'& .cm-tw-ctx-danger:hover': {
-			backgroundColor: 'var(--joplin-background-color-hover3, #f0f0f0)',
-		},
 		'& .cm-tw-ctx-divider': {
 			height: '1px',
 			margin: '4px 0',
@@ -585,9 +580,8 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 	}
 	private update_(view: EditorView) {
 		const sel = view.state.selection.main;
-		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
-		for (const c of containers) {
-			const range = tableRangeAt(view.state, getContainerFrom(view, c));
+		for (const c of tableContainers(view)) {
+			const range = tableRangeForContainer(view, c);
 			if (!range) continue;
 			const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
 			c.classList.toggle('cm-tw-selected', covered);
@@ -608,12 +602,12 @@ const searchHighlight = ViewPlugin.fromClass(class {
 		this.update_(update.view, update.selectionSet || update.docChanged || update.viewportChanged);
 	}
 	private buildMatcher(q: SearchQuery): ((s: string)=> boolean) | null {
-		const flags = q.caseSensitive ? 'g' : 'gi';
+		const flags = q.caseSensitive ? '' : 'i';
 		try {
 			const pattern = q.regexp ? q.search : q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 			const wrapped = q.wholeWord ? `\\b(?:${pattern})\\b` : pattern;
 			const re = new RegExp(wrapped, flags);
-			return (s: string) => { re.lastIndex = 0; return re.test(s); };
+			return (s: string) => re.test(s);
 		} catch (_) {
 			return null;
 		}
@@ -626,7 +620,7 @@ const searchHighlight = ViewPlugin.fromClass(class {
 			this.lastQuerySig_ = sig;
 			this.matcher_ = q && sig ? this.buildMatcher(q) : null;
 			if (!this.matcher_) {
-				for (const cell of view.dom.querySelectorAll('.cm-tw-match')) {
+				for (const cell of view.contentDOM.querySelectorAll('.cm-tw-match')) {
 					cell.classList.remove('cm-tw-match');
 				}
 			}
@@ -634,12 +628,11 @@ const searchHighlight = ViewPlugin.fromClass(class {
 		if (!this.matcher_ || (!queryChanged && !refresh)) return;
 
 		const sel = view.state.selection.main;
-		const containers = view.dom.querySelectorAll<HTMLElement>(`.${W}`);
-		for (const container of containers) {
-			const range = tableRangeAt(view.state, getContainerFrom(view, container));
+		for (const container of tableContainers(view)) {
+			const range = tableRangeForContainer(view, container);
 			const selInTable = !!range && sel.from >= range.from && sel.to <= range.to;
 			let firstMatch: HTMLElement | null = null;
-			const cells = container.querySelectorAll<HTMLElement>('.cm-tw-text');
+			const cells = container.querySelectorAll<HTMLElement>(`.${cellTextClass}`);
 			for (const cell of cells) {
 				const text = cell.textContent ?? '';
 				const isMatch = this.matcher_(text);

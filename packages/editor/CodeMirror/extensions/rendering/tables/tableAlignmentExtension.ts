@@ -1,22 +1,18 @@
 import { ChangeSet, EditorSelection, EditorState } from '@codemirror/state';
-import alignColumn from '../../../utils/markdown/tableAlignment';
-import { cellRangeEffect, getActiveCell, mapSession, openCellEffect, readSessionCell, structuralTableEdit } from './activeCellState';
+import { alignColumn } from '../../../utils/markdown/tableUtils';
+import { cellRangeEffect, changesInCell, getActiveCell, mapSession, openCellEffect, readSessionCell, selectionInCell, structuralTableEdit } from './activeCellState';
 
 // Root commands and edits forwarded from the nested editor share this path. Append
 // padding to the same transaction so the root history owns the entire edit.
-const alignEdit = EditorState.transactionFilter.of(tr => {
+const tableAlignmentExtension = EditorState.transactionFilter.of(tr => {
 	const session = getActiveCell(tr.startState);
 	if (!session || !tr.docChanged || tr.annotation(structuralTableEdit) || tr.effects.some(e => e.is(openCellEffect))) return tr;
-	let inside = true;
-	tr.changes.iterChangedRanges((from, to) => {
-		if (from < session.from || to > session.to) inside = false;
-	});
-	if (!inside) return tr;
+	if (!changesInCell(tr.changes, session)) return tr;
 
 	const active = mapSession(session, tr);
 	if (!active) return tr;
 	const selection = tr.newSelection.main;
-	if (selection.from < active.from || selection.to > active.to || tr.newSelection.ranges.length !== 1) return tr;
+	if (!selectionInCell(selection, active) || tr.newSelection.ranges.length !== 1) return tr;
 	const resolved = readSessionCell(tr.newDoc, active);
 	if (!resolved) return tr;
 	const { table, cell } = resolved;
@@ -37,4 +33,4 @@ const alignEdit = EditorState.transactionFilter.of(tr => {
 	}];
 });
 
-export default alignEdit;
+export default tableAlignmentExtension;

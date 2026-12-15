@@ -11,13 +11,13 @@ import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBra
 import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, tableSourceAt, settleOpenEffect } from './activeCellState';
+import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, selectionInCell, settleOpenEffect } from './activeCellState';
 import { closeCell, handleCellEnter, moveCellHorizontally, moveCellVertically, moveToAdjacentCell } from './cellCommands';
 import { historySelection } from './tableHistoryExtension';
 import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
-import { findTableContainer, getContainerFrom, tableContainerClass } from './tableDom';
+import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';
 
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
@@ -60,7 +60,7 @@ const nestedSelector = `& .${editorHostClass}`;
 // drawSelection gives focused descendants `Highlight` at equal specificity and higher precedence.
 const nestedSelection = `${nestedSelector} .cm-content .cm-line ::selection, ${nestedSelector} .cm-content .cm-line::selection`;
 const rootTheme = EditorView.baseTheme({
-	[`& .${activeCellClass} > .cm-tw-text`]: { display: 'none' },
+	[`& .${activeCellClass} > .${cellTextClass}`]: { display: 'none' },
 	// The desktop app's `.cm-scroller { overflow: auto }` also matches the nested editor. A transient scrollbar
 	// widens the cell's intrinsic width, and Chromium keeps the stale column widths until the cell is restyled.
 	[`${nestedSelector} .cm-scroller`]: { overflow: 'hidden !important' },
@@ -99,6 +99,7 @@ class CellEditorPlugin {
 	private focusAtRequest: Element | null = null;
 	private mountAttempts = 0;
 	private pressed = false;
+	private pressTimer?: number;
 	private destroyed = false;
 	private restoredSelection: EditorSelection | null = null;
 	private restoreRootFocus = false;
@@ -113,12 +114,9 @@ class CellEditorPlugin {
 		for (const tr of update.transactions) {
 			if (tr.docChanged || tr.selection) this.restoredSelection = null;
 			if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) continue;
-			const doc = this.view.dom.ownerDocument;
-			const active = doc.activeElement;
-			const ownedFocus = this.view.dom.contains(active);
-			const otherFieldFocused = !!active && active !== doc.body && !ownedFocus;
-			this.restoreRootFocus = ownedFocus && !after;
-			this.backgroundRequest = otherFieldFocused ? after?.pendingOpenId : undefined;
+			const active = this.view.dom.ownerDocument.activeElement;
+			this.restoreRootFocus = this.view.dom.contains(active) && !after;
+			this.backgroundRequest = this.hasExternalFocus(active) ? after?.pendingOpenId : undefined;
 			const selection = tr.effects.find(effect => effect.is(historySelection));
 			if (after && selection) this.restoredSelection = selection.value;
 		}
@@ -134,13 +132,21 @@ class CellEditorPlugin {
 
 	public destroy() {
 		this.destroyed = true;
+		if (this.pressTimer !== undefined) {
+			this.view.dom.ownerDocument.defaultView?.clearTimeout(this.pressTimer);
+			this.pressTimer = undefined;
+		}
 		this.unmount();
 	}
 
 	// Touch focuses the root from the mousedown that follows pointerup, in the same task.
 	public onPress() {
 		this.pressed = true;
-		setTimeout(() => {
+		const win = this.view.dom.ownerDocument.defaultView;
+		if (!win) return;
+		if (this.pressTimer !== undefined) win.clearTimeout(this.pressTimer);
+		this.pressTimer = win.setTimeout(() => {
+			this.pressTimer = undefined;
 			this.pressed = false;
 		}, 0);
 	}
@@ -183,7 +189,10 @@ class CellEditorPlugin {
 			focus('cellEditor', this.view);
 		}
 		this.restoreRootFocus = false;
-		if (!session) return;
+		if (!session) {
+			this.mountAttempts = 0;
+			return;
+		}
 
 		if (!this.mounted) {
 			const cell = findCellElement(this.view, session.tableFrom, session.row, session.column);
@@ -221,10 +230,10 @@ class CellEditorPlugin {
 		}
 	}
 
-	private localSelection(session: ActiveCellSession, toLocal: (pos: number)=> number) {
+	private localSelection(session: ActiveCellSession, toLocal: (pos: number, side: number)=> number) {
 		const selection = this.view.state.selection.main;
-		if (selection.from < session.from || selection.to > session.to) return null;
-		return EditorSelection.single(toLocal(selection.anchor), toLocal(selection.head));
+		if (!selectionInCell(selection, session)) return null;
+		return EditorSelection.single(toLocal(selection.anchor, -1), toLocal(selection.head, -1));
 	}
 
 	private mount(cell: HTMLElement, session: ActiveCellSession) {
@@ -250,15 +259,20 @@ class CellEditorPlugin {
 		mounted.editor.destroy();
 		mounted.host.remove();
 		mounted.cell.classList.remove(activeCellClass);
+		if (this.destroyed) return;
 
 		// The widget DOM is kept while cells are edited, so the departing cell is refreshed from source.
 		const container = mounted.cell.closest(`.${tableContainerClass}`);
-		const textElement = mounted.cell.querySelector<HTMLElement>('.cm-tw-text');
-		const table = container && tableSourceAt(this.view.state, getContainerFrom(this.view, container));
+		const textElement = mounted.cell.querySelector<HTMLElement>(`.${cellTextClass}`);
+		const table = container && tableSourceForContainer(this.view, container);
 		const range = table?.rows[mounted.row]?.cells[mounted.column];
 		if (textElement && range) {
 			renderInlineMarkdown(textElement, this.view.state.doc.sliceString(range.contentFrom, range.contentTo), this.view.state);
 		}
+	}
+
+	private hasExternalFocus(active: Element | null) {
+		return !!active && active !== this.view.dom.ownerDocument.body && !this.view.dom.contains(active);
 	}
 
 	private completeOpen(requestId: number) {
@@ -272,7 +286,7 @@ class CellEditorPlugin {
 		const active = doc.activeElement;
 		// The user moved focus elsewhere (for example by tapping another field) while the open
 		// was pending. Do not steal it back.
-		if (active && active !== this.focusAtRequest && active !== doc.body && !this.view.dom.contains(active)) {
+		if (active !== this.focusAtRequest && this.hasExternalFocus(active)) {
 			this.view.dispatch({ effects: closeCellEffect.of(null) });
 			return;
 		}
@@ -353,7 +367,7 @@ class CellEditorPlugin {
 		});
 	}
 
-	private rootCommand(command: Command): Command {
+	private rootCommand(command: Command) {
 		return () => {
 			command(this.view);
 			return true;

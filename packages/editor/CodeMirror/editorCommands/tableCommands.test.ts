@@ -3,13 +3,17 @@ import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor from '../testing/createTestEditor';
-import { getTableAtCursor, getCellAtCursor, tableAddRow, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
+import { cleanupEditors, trackEditor } from '../extensions/rendering/tables/tableTestUtils';
+import { getTableAtCursor, getCellAtCursor, tableAddRow, tableDeleteColumn, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
 
 describe('tableCommands', () => {
+	const createEditor = async (...args: Parameters<typeof createTestEditor>) => trackEditor(await createTestEditor(...args));
+
+	afterEach(cleanupEditors);
 
 	it('wraps between rows in both directions and only appends past the last cell', async () => {
 		const doc = '| A | B |\n|---|---|\n| x | y |';
-		const editor = await createTestEditor(doc, EditorSelection.cursor(doc.indexOf('A')), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf('A')), ['Table']);
 		expect(tablePreviousCell(editor)).toBe(false);
 		expect(tableNextCell(editor)).toBe(true);
 		expect(editor.state.selection.main.head).toBe(doc.indexOf('B'));
@@ -24,7 +28,6 @@ describe('tableCommands', () => {
 		const table = getTableAtCursor(editor.state)!;
 		expect(table.rows).toHaveLength(3);
 		expect(getCellAtCursor(editor.state, table)).toEqual({ row: 2, column: 0 });
-		editor.destroy();
 	});
 
 	it('waits for parsing beyond the last row before allowing edits', () => {
@@ -42,34 +45,48 @@ describe('tableCommands', () => {
 
 	it.each(['> | A | B |\n> |---|---|\n> | 1 | 2 |', '- | A | B |\n  |---|---|\n  | 1 | 2 |'])(
 		'leaves nested table prefixes intact in %s', async doc => {
-			const editor = await createTestEditor(doc, EditorSelection.cursor(doc.indexOf('A')), ['Table']);
+			const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf('A')), ['Table']);
 			expect(tableDeleteRow(editor)).toBe(false);
 			expect(editor.state.doc.toString()).toBe(doc);
-			editor.destroy();
 		},
 	);
 
 	it('deleting the header preserves an immediately following paragraph', async () => {
 		const doc = '| A | B |\n|---|---|\n| 1 | 2 |\nNext paragraph';
-		const editor = await createTestEditor(doc, EditorSelection.cursor(2), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(2), ['Table']);
 		expect(tableDeleteRow(editor)).toBe(true);
 		expect(editor.state.doc.toString()).toBe('\nNext paragraph');
-		editor.destroy();
+	});
+
+	it('deleting the last column deletes the entire table', async () => {
+		const doc = '| A |\n|---|\n| 1 |';
+		const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf('1')), ['Table']);
+		expect(tableDeleteColumn(editor)).toBe(true);
+		expect(editor.state.doc.toString()).toBe('');
 	});
 
 	it('editing a table separates it from an immediately following paragraph', async () => {
 		const doc = '| A | B |\n|---|---|\n| 1 | 2 |\nNext paragraph';
-		const editor = await createTestEditor(doc, EditorSelection.cursor(doc.indexOf('1')), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf('1')), ['Table']);
 		expect(tableAddRow(editor)).toBe(true);
 		expect(editor.state.doc.sliceString(editor.state.doc.line(4).to)).toBe('\n\nNext paragraph');
-		editor.destroy();
+	});
+
+	it('does not modify a read-only editor', async () => {
+		const doc = '| A | B |\n|---|---|\n| 1 | 2 |';
+		const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf('A')), ['Table'], [EditorState.readOnly.of(true)]);
+		expect(tableAddRow(editor)).toBe(false);
+		expect(tableDeleteRow(editor)).toBe(false);
+		editor.dispatch({ selection: { anchor: doc.indexOf('2') } });
+		expect(tableNextCell(editor)).toBe(false);
+		expect(editor.state.doc.toString()).toBe(doc);
 	});
 
 	it('should resolve correct column in table with outer pipes', async () => {
 		const doc = '| A | B |\n|---|---|\n| 1 | 2 |';
 		// Place cursor on "2"
 		const cursorPos = doc.indexOf('2');
-		const editor = await createTestEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
 
 		const table = getTableAtCursor(editor.state);
 		expect(table).not.toBeNull();
@@ -84,7 +101,7 @@ describe('tableCommands', () => {
 		const doc = 'A | B\n---|---\n1 | 2';
 		// Place cursor on "2"
 		const cursorPos = doc.indexOf('2');
-		const editor = await createTestEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
 
 		const table = getTableAtCursor(editor.state);
 		expect(table).not.toBeNull();
@@ -99,7 +116,7 @@ describe('tableCommands', () => {
 		const doc = 'A | B\n---|---\n1 | 2';
 		// Place cursor on "1"
 		const cursorPos = doc.indexOf('1');
-		const editor = await createTestEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
+		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
 
 		const table = getTableAtCursor(editor.state);
 		expect(table).not.toBeNull();

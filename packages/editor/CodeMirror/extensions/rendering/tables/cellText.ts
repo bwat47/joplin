@@ -1,5 +1,5 @@
 import { ChangeSet, EditorSelection, EditorState, SelectionRange, Text, Transaction } from '@codemirror/state';
-import { findPipeEscapes } from '../../../utils/markdown/tableUtils';
+import { findPipeEscapes, TextEdit, TextRange } from '../../../utils/markdown/tableUtils';
 
 export const cellBreakPattern = /<br[ \t]*\/?>/gi;
 
@@ -13,7 +13,7 @@ const breakChanges = (text: string) => {
 
 // The nested editor keeps real line breaks locally. A tag can be spelled several ways, so
 // map through the actual source instead of assuming a fixed width for every break.
-export const cellText = (state: EditorState, range: { from: number; to: number }) => {
+export const cellText = (state: EditorState, range: TextRange) => {
 	const source = state.doc.slice(range.from, range.to);
 	const decode = (text: Text) => ChangeSet.of(breakChanges(text.toString()), text.length);
 	const rootSelection = (decoding: ChangeSet) => (selection: SelectionRange) => {
@@ -25,12 +25,12 @@ export const cellText = (state: EditorState, range: { from: number; to: number }
 		get text() {
 			return current.apply(source).toString();
 		},
-		toLocal: (pos: number, side = -1) => current.mapPos(pos - range.from, side),
+		toLocal: (pos: number, side: number) => current.mapPos(pos - range.from, side),
 		rootSelection: rootSelection(current),
 		// Map only the edited spans. Untouched <br/> and <BR> tags retain their spelling.
 		encodeEdit: (tr: Transaction) => {
 			const encoding = current.invertedDesc;
-			const edits: { from: number; to: number; insert: string }[] = [];
+			const edits: TextEdit[] = [];
 			tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
 				edits.push({ from: encoding.mapPos(from), to: encoding.mapPos(to), insert: inserted.toString().replace(/\n/g, '<br>') });
 			});

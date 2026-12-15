@@ -359,21 +359,20 @@ describe('tableUtils', () => {
 	test('cellAtPosition uses absolute positions and the actual width of each row', () => {
 		const source = resolveTableSource('| long header | b |\n|---|---|\n| x |', 10)!;
 		const separator = source.rows[0].cells[0].gapTo;
-		expect(cellAtPosition(source, separator)).toEqual({ row: 0, column: 0 });
-		expect(cellAtPosition(source, separator + 1)).toEqual({ row: 0, column: 1 });
-		expect(cellAtPosition(source, source.to)).toEqual({ row: 1, column: 0 });
-		expect(cellAtPosition(source, source.to + 1)).toBeNull();
+		expect(cellAtPosition(source, separator, 'ignore')).toEqual({ row: 0, column: 0 });
+		expect(cellAtPosition(source, separator + 1, 'ignore')).toEqual({ row: 0, column: 1 });
+		expect(cellAtPosition(source, source.to, 'ignore')).toEqual({ row: 1, column: 0 });
+		expect(cellAtPosition(source, source.to + 1, 'ignore')).toBeNull();
 
 		const marker = source.delimiter.cells[1].contentFrom;
-		expect(cellAtPosition(source, marker)).toBeNull();
+		expect(cellAtPosition(source, marker, 'ignore')).toBeNull();
 		expect(cellAtPosition(source, marker, 'header')).toEqual({ row: 0, column: 1 });
 	});
 
 	// resolveTableSource
 
-	// Returns [gap, content] slices for each cell of the first body row.
 	const bodyCellSlices = (text: string) => {
-		const ranges = resolveTableSource(text)!;
+		const ranges = resolveTableSource(text, 0)!;
 		return ranges.rows[1].cells.map(cell => [
 			text.slice(cell.gapFrom, cell.gapTo),
 			text.slice(cell.contentFrom, cell.contentTo),
@@ -406,7 +405,7 @@ describe('tableUtils', () => {
 		'| a | b |\n| x | y |',
 		'| a | b |\n|---|',
 	])('resolveTableSource should reject invalid tables: %j', (text) => {
-		expect(resolveTableSource(text)).toBeNull();
+		expect(resolveTableSource(text, 0)).toBeNull();
 	});
 
 	test.each([

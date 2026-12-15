@@ -1,8 +1,9 @@
 import { Compartment, EditorSelection, EditorState, Transaction, TransactionSpec } from '@codemirror/state';
 import { history, redo, undo } from '@codemirror/commands';
-import { activeCellField, ActiveCellSession, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
+import { activeCellField, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
 import { readTableSource } from './tableSource';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
+import { simpleTable } from './tableTestUtils';
 
 const readOnly = new Compartment();
 const createState = (doc: string) => EditorState.create({ doc, extensions: [activeCellField, history(), readOnly.of([])] });
@@ -11,8 +12,10 @@ const openAt = (state: EditorState, row: number, column: number, tableFrom = 0) 
 	const tableTo = state.doc.line(state.doc.lineAt(tableFrom).number + 2).to;
 	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
 	if (!cell) throw new Error('No such cell');
-	const session: ActiveCellSession = { tableFrom, tableTo, row, column, layoutId: 1, from: cell.contentFrom, to: cell.contentTo };
-	return state.update({ effects: openCellEffect.of(session), selection: EditorSelection.cursor(cell.contentTo) }).state;
+	return state.update({
+		effects: openCellEffect.of({ tableFrom, tableTo, row, column, layoutId: 1, pendingOpenId: undefined, from: cell.contentFrom, to: cell.contentTo }),
+		selection: EditorSelection.cursor(cell.contentTo),
+	}).state;
 };
 
 const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state;
@@ -35,17 +38,6 @@ const runCommand = (state: EditorState, command: typeof undo) => {
 };
 
 describe('activeCellState', () => {
-	test.each([
-		{ label: 'left aligned', doc: '| a   | b |\n|:----|---|\n| x   | y |', text: 'x' },
-		{ label: 'right aligned', doc: '| a   | b |\n|----:|---|\n|   x | y |', text: 'x' },
-		{ label: 'centered', doc: '| a     | b |\n|:-----:|---|\n|   x   | y |', text: 'x' },
-		{ label: 'empty cell', doc: '| a   | b |\n|-----|---|\n|     | y |', text: '' },
-	])('opening a $label cell should leave the document unchanged and treat edge whitespace as layout', ({ doc, text }) => {
-		const state = openAt(createState(doc), 1, 0);
-		expect(state.doc.toString()).toBe(doc);
-		expect(cellText(state)).toBe(text);
-	});
-
 	test.each([
 		{ label: 'start', atStart: true, insert: 'Q ', expected: '| Q x    | y |', text: 'Q x' },
 		{ label: 'end', atStart: false, insert: ' Q', expected: '| x Q    | y |', text: 'x Q' },
@@ -84,12 +76,12 @@ describe('activeCellState', () => {
 	});
 
 	test('undo and redo should restore the cell text and keep the session', () => {
-		let state = openAt(createState('| a | b |\n|---|---|\n| x | y |'), 1, 0);
+		let state = openAt(createState(simpleTable), 1, 0);
 		state = typeAt(state, getActiveCell(state)!.to, ' 1');
 		expect(cellText(state)).toBe('x 1');
 
 		state = runCommand(state, undo);
-		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n| x | y |');
+		expect(state.doc.toString()).toBe(simpleTable);
 		expect(cellText(state)).toBe('x');
 
 		state = runCommand(state, redo);
@@ -114,20 +106,21 @@ describe('activeCellState', () => {
 		expect(cellText(state)).toBe('y');
 	});
 
-	test.each([
-		{ insert: ' ', survives: true },
-		{ insert: '!', survives: false },
-	])('inserting "$insert" at an endpoint from outside the cell should not join the range', ({ insert, survives }) => {
-		let state = openAt(createState('| a | b |\n|---|---|\n| x | y |'), 1, 0);
+	test('inserting whitespace at an endpoint from outside the cell should shift the range', () => {
+		let state = openAt(createState(simpleTable), 1, 0);
 		const { from } = getActiveCell(state)!;
 		state = apply(state, { selection: EditorSelection.cursor(0) });
-		state = apply(state, { changes: { from, insert } });
-		if (survives) {
-			expect(cellText(state)).toBe('x');
-			expect(getActiveCell(state)).toMatchObject({ from: from + 1 });
-		} else {
-			expect(getActiveCell(state)).toBeNull();
-		}
+		state = apply(state, { changes: { from, insert: ' ' } });
+		expect(cellText(state)).toBe('x');
+		expect(getActiveCell(state)).toMatchObject({ from: from + 1 });
+	});
+
+	test('inserting content at an endpoint from outside the cell should end the session', () => {
+		let state = openAt(createState(simpleTable), 1, 0);
+		const { from } = getActiveCell(state)!;
+		state = apply(state, { selection: EditorSelection.cursor(0) });
+		state = apply(state, { changes: { from, insert: '!' } });
+		expect(getActiveCell(state)).toBeNull();
 	});
 
 	test.each([
@@ -142,6 +135,7 @@ describe('activeCellState', () => {
 		{ label: 'the cell is closed', spec: () => ({ effects: closeCellEffect.of(null) }) },
 		{ label: 'the editor becomes read-only', spec: () => ({ effects: readOnly.reconfigure(EditorState.readOnly.of(true)) }) },
 		{ label: 'the selection leaves the table', spec: () => ({ selection: EditorSelection.cursor(31) }) },
+		{ label: 'an edit moves the selection outside the table', spec: (s: EditorState) => ({ changes: { from: s.doc.length, insert: '!' }, selection: EditorSelection.cursor(s.doc.length + 1) }) },
 	])('the session should end when $label', ({ spec }) => {
 		const state = openAt(createState('| a | b |\n|---|---|\n| x | y |\n\nAfter'), 1, 0);
 		expect(getActiveCell(apply(state, spec(state)))).toBeNull();

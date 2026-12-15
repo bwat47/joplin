@@ -4,9 +4,10 @@ import { EditorState } from '@codemirror/state';
 import { SyntaxNode } from '@lezer/common';
 import { getStyleTags, highlightTree } from '@lezer/highlight';
 import { MarkdownParser, parseCode, parser } from '@lezer/markdown';
-import dompurify = require('dompurify');
+import dompurify from 'dompurify';
 import { EditorSettings } from '../../../../types';
 import markdownExtensions from '../../../markdownExtensions';
+import { TextRange } from '../../../utils/markdown/tableUtils';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { markdownMarkClass } from '../../markdownDecorationExtension';
 import inlineHtml from '../utils/inlineHtml';
@@ -45,7 +46,7 @@ const wrappers = new Map<string, string>([
 
 // Cell-relative Markdown ranges survive table realignment. A browser caret in a
 // text node counts characters, while a caret in an element counts child nodes.
-const sourceRanges = new WeakMap<Node, { from: number; to: number }>();
+const sourceRanges = new WeakMap<Node, TextRange>();
 
 export const cellOffsetAtPoint = (cell: HTMLElement, x: number, y: number) => {
 	const doc = cell.ownerDocument;
@@ -68,7 +69,7 @@ export const cellOffsetAtPoint = (cell: HTMLElement, x: number, y: number) => {
 const breakTag = new RegExp(`^${cellBreakPattern.source}$`, 'i');
 const literalToken = new RegExp([cellBreakPattern.source, /\\\|/.source].join('|'), 'gi');
 
-const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorState) => {
+const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorState | null) => {
 	parent.replaceChildren();
 	if (!text) return;
 	const doc = parent.ownerDocument;
@@ -119,7 +120,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 
 	// Decode table tokens before applying styles so highlighting cannot split
 	// a break tag or escaped pipe. Code spans already have their own styling.
-	const appendLiteral = (target: HTMLElement, from: number, to: number, writeText = appendText) => {
+	const appendLiteral = (target: HTMLElement, from: number, to: number, writeText: (target: HTMLElement, from: number, to: number)=> void) => {
 		let pos = from;
 		for (const match of text.slice(from, to).matchAll(literalToken)) {
 			const start = from + match.index;
@@ -181,7 +182,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state?: EditorS
 		const markClass = markdownMarkClass(node.name);
 		if (markClass) element.classList.add(markClass);
 		if (node.name === 'InlineCode') {
-			appendLiteral(element, from, to);
+			appendLiteral(element, from, to, appendText);
 		} else {
 			renderChildren(element, node, from, to);
 		}

@@ -60,6 +60,22 @@ interface RowSourceRange {
 	cells: CellSourceRange[];
 }
 
+export interface CellLocation {
+	row: number;
+	column: number;
+}
+
+export interface TextRange {
+	from: number;
+	to: number;
+}
+
+export interface TextEdit {
+	from: number;
+	to: number;
+	insert: string;
+}
+
 export interface TableSource {
 	from: number;
 	to: number;
@@ -72,7 +88,7 @@ export interface TableSource {
 
 const isLayoutChar = (c: string) => c === ' ' || c === '\t';
 
-const makeCellRange = (line: string, gapFrom: number, gapTo: number, offset: number): CellSourceRange => {
+const makeCellRange = (line: string, gapFrom: number, gapTo: number, offset: number) => {
 	let contentFrom = gapFrom;
 	let contentTo = gapTo;
 	while (contentFrom < contentTo && isLayoutChar(line[contentFrom])) contentFrom++;
@@ -111,8 +127,7 @@ const splitRowSource = (line: string, offset: number) => {
 	return cells;
 };
 
-// Resolves source ranges for every cell of a table whose text starts at `offset`.
-export const resolveTableSource = (text: string, offset = 0): TableSource | null => {
+export const resolveTableSource = (text: string, offset: number) => {
 	const rows: RowSourceRange[] = [];
 	let lineFrom = offset;
 	let delimiter: RowSourceRange | null = null;
@@ -139,14 +154,14 @@ export const resolveTableSource = (text: string, offset = 0): TableSource | null
 
 // Return null before the first cell. Moving past the last cell targets the start
 // of the next row so the caller can append it or exit the table.
-export const adjacentCell = (cell: { row: number; column: number }, columnCount: number, direction: 1 | -1) => {
+export const adjacentCell = (cell: CellLocation, columnCount: number, direction: 1 | -1) => {
 	const index = cell.row * columnCount + cell.column + direction;
 	if (index < 0) return null;
 	return { row: Math.floor(index / columnCount), column: index % columnCount };
 };
 
 // Positions are absolute. A cursor on a separating pipe belongs to the preceding cell.
-export const cellAtPosition = (source: TableSource, pos: number, delimiterRow: 'ignore' | 'header' = 'ignore') => {
+export const cellAtPosition = (source: TableSource, pos: number, delimiterRow: 'ignore' | 'header') => {
 	const containsPosition = (line: RowSourceRange) => pos >= line.lineFrom && pos <= line.lineTo;
 	const inDelimiter = containsPosition(source.delimiter);
 	if (inDelimiter && delimiterRow === 'ignore') return null;
@@ -160,7 +175,7 @@ export const cellAtPosition = (source: TableSource, pos: number, delimiterRow: '
 
 // Unescaped pipes would split the cell when written to the Markdown source.
 export const findPipeEscapes = (text: string) => {
-	const fixes: { from: number; to: number; insert: string }[] = [];
+	const fixes: TextEdit[] = [];
 	for (let i = 0; i < text.length; i++) {
 		if (isUnescapedPipe(text, i)) fixes.push({ from: i, to: i, insert: '\\' });
 	}
@@ -168,7 +183,7 @@ export const findPipeEscapes = (text: string) => {
 };
 
 // Parse a delimiter cell (e.g. "---", ":---", "---:", ":---:") into a ColumnAlignment.
-export const parseAlignment = (cell: string): ColumnAlignment => {
+const parseAlignment = (cell: string): ColumnAlignment => {
 	const trimmed = cell.trim();
 	const left = trimmed.startsWith(':');
 	const right = trimmed.endsWith(':');
@@ -197,11 +212,11 @@ const isDelimiterRow = (line: string): boolean => {
 //   |---------|---------|
 //   | Cell1   | Cell2   |
 export const parseTable = (text: string): Table | null => {
-	const source = resolveTableSource(text);
+	const source = resolveTableSource(text, 0);
 	return source && tableFromSource(source);
 };
 
-export const tableFromSource = (source: TableSource): Table => {
+export const tableFromSource = (source: TableSource) => {
 	const { text, from, rows, columnCount, delimiter } = source;
 
 	// Pad the rendered table to its widest row without changing the source until
@@ -240,14 +255,14 @@ const computeColumnWidths = (table: Table): number[] => {
 };
 
 // Includes the required space next to each pipe.
-export const cellPadding = (length: number, width: number, alignment: ColumnAlignment) => {
+const cellPadding = (length: number, width: number, alignment: ColumnAlignment) => {
 	const extra = width - length;
 	const left = alignment === ColumnAlignment.Right ? extra : alignment === ColumnAlignment.Center ? Math.floor(extra / 2) : 0;
 	return { left: 1 + left, right: 1 + extra - left };
 };
 
 // Build a delimiter string for a column, e.g. "---", ":---", "---:", ":---:"
-export const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
+const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
 	switch (alignment) {
 	case ColumnAlignment.Left:
 		return `:${'-'.repeat(width - 1)}`;
@@ -288,6 +303,57 @@ export const serializeTable = (table: Table): string => {
 	}
 
 	return lines.join('\n');
+};
+
+interface EditedCell {
+	row: number;
+	column: number;
+	from: number;
+	to: number;
+}
+
+// All positions refer to the document after the content edit, before adjusting padding.
+// Only the active cell owns its typed edge spaces. Other cells use their parsed bounds.
+export const alignColumn = (source: TableSource, active: EditedCell, delimiterText: string) => {
+	const { column, row } = active;
+	const delimiter = source.delimiter.cells[column];
+	if (!delimiter || source.rows.some(line => !line.cells[column])) {
+		return { changes: [], leftPadding: 0 };
+	}
+	const alignment = parseAlignment(delimiterText);
+	const cells = source.rows.map((line, index) => {
+		const cell = line.cells[column];
+		return {
+			...cell,
+			from: index === row ? active.from : cell.contentFrom,
+			to: index === row ? active.to : cell.contentTo,
+		};
+	});
+	let width = 3;
+	for (const cell of cells) width = Math.max(width, cell.to - cell.from);
+
+	const changes: TextEdit[] = [];
+	const resize = (from: number, to: number, length: number) => {
+		const delta = length - (to - from);
+		if (delta > 0) changes.push({ from, to: from, insert: ' '.repeat(delta) });
+		if (delta < 0) changes.push({ from, to: from - delta, insert: '' });
+	};
+	let leftPadding = 0;
+	for (const [index, cell] of cells.entries()) {
+		const { left, right } = cellPadding(cell.to - cell.from, width, alignment);
+		if (index === row) leftPadding = left;
+		if (index !== row && cell.from === cell.to) {
+			// An inactive empty cell has a single gap, regardless of alignment.
+			resize(cell.gapFrom, cell.gapTo, width + 2);
+		} else {
+			resize(cell.gapFrom, cell.from, left);
+			resize(cell.to, cell.gapTo, right);
+		}
+		if (index === 0 && delimiterText.length !== width) {
+			changes.push({ from: delimiter.contentFrom, to: delimiter.contentTo, insert: buildDelimiter(width, alignment) });
+		}
+	}
+	return { changes, leftPadding };
 };
 
 // ---------------------------------------------------------------------------
