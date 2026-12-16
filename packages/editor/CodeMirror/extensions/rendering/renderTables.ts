@@ -132,7 +132,6 @@ class TableWidget extends WidgetType {
 			return modifier ? (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]') ?? null : null;
 		};
 
-		// ---- Cell ----
 		const mkCell = (text: string, r: number, c: number, isHdr: boolean) => {
 			const el = doc.createElement(isHdr ? 'th' : 'td');
 			el.classList.add(CELL);
@@ -183,14 +182,12 @@ class TableWidget extends WidgetType {
 			anchorCell.appendChild(wrapper);
 		};
 
-		// Focus the new column's header cell
 		const mkAddColBtn = (afterCol: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ac', 'Add column to the right', anchorCell, () => {
 				applyStructuralEdit({ row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
 			});
 		};
 
-		// Focus the first cell of the new row
 		const mkAddRowBtn = (afterBodyIdx: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ar', 'Add row below', anchorCell, () => {
 				applyStructuralEdit({ row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
@@ -313,7 +310,6 @@ class TableWidget extends WidgetType {
 			if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit(t => swapColumns(t, c, c + 1), () => ({ row: r, column: c + 1 }), false), hlCol: c });
 
 			const deleteGroup: MenuItem[] = [
-				// Delete row: header row → delete entire table, otherwise delete that body row
 				{
 					icon: '✕',
 					label: _('Delete row'),
@@ -321,7 +317,6 @@ class TableWidget extends WidgetType {
 					action: edit(t => (r === 0 ? 'delete' : deleteRow(t, r - 1)), t => clampCellTarget(t, r, c), false),
 					hlRow: r,
 				},
-				// Delete column: last column → delete entire table, otherwise delete that column
 				{
 					icon: '✕',
 					label: _('Delete column'),
@@ -475,7 +470,6 @@ const tableTheme = EditorView.theme({
 		cursor: 'text',
 		whiteSpace: 'break-spaces',
 	},
-	// Highlight the cell while its nested editor has focus.
 	[`& .${CELL}:focus-within`]: {
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.06))',
 		boxShadow: 'inset 0 0 0 2px var(--joplin-color3, #0078ff)',
@@ -490,7 +484,6 @@ const tableTheme = EditorView.theme({
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.12)) !important',
 	},
 
-	// Position the add buttons at the column and row edges.
 	['& .cm-tw-ac-wrap']: {
 		position: 'absolute',
 		top: '50%',

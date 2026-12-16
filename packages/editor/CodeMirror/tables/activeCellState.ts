@@ -13,7 +13,7 @@ export interface ActiveCellSession {
 	from: number;
 	to: number;
 	// Search can open a cell before the table has been padded or made rectangular.
-	unnormalized?: boolean;
+	unnormalized: boolean;
 	// Unique to this opening of a cell.
 	layoutId: number;
 }
@@ -30,6 +30,7 @@ export const createCellSession = (table: TableSource, target: CellLocation): Act
 		column: target.column,
 		from: cell.contentFrom,
 		to: cell.contentTo,
+		unnormalized: false,
 		layoutId: nextLayoutId++,
 	};
 };

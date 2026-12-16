@@ -4,7 +4,7 @@ import { findPipeEscapes, TextEdit, TextRange } from '../../../utils/markdown/ta
 export const cellBreakPattern = /<br[ \t]*\/?>/gi;
 
 // Keep the common prefix and suffix intact when mirroring a root edit into a cell.
-export const minimalTextChange = (current: string, expected: string): TextEdit | undefined => {
+export const minimalTextChange = (current: string, expected: string) => {
 	if (current === expected) return undefined;
 
 	const limit = Math.min(current.length, expected.length);

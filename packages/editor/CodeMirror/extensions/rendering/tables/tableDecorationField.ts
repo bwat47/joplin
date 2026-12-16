@@ -9,7 +9,7 @@ import { getTableRange, readActiveTable, readTableSource } from '../../../tables
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 
-const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, activeWidget?: WidgetType) => {
+const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, activeWidget: WidgetType | undefined) => {
 	const ranges: Range<Decoration>[] = [];
 	const revealed = state.field(revealedTable, false);
 	const addTable = (source: TableSource, reuseDOM: boolean) => {
@@ -65,7 +65,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 
 const tableDecorationField = (createWidget: CreateTableWidget) => {
 	const field = StateField.define<DecorationSet>({
-		create: state => buildDecorations(state, createWidget, Decoration.none),
+		create: state => buildDecorations(state, createWidget, Decoration.none, undefined),
 		update(decorations, tr) {
 			const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
 			const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;

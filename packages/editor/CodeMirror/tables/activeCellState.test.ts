@@ -13,7 +13,7 @@ const openAt = (state: EditorState, row: number, column: number, tableFrom = 0) 
 	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
 	if (!cell) throw new Error('No such cell');
 	return state.update({
-		effects: openCellEffect.of({ tableFrom, tableTo, row, column, layoutId: 1, from: cell.contentFrom, to: cell.contentTo }),
+		effects: openCellEffect.of({ tableFrom, tableTo, row, column, layoutId: 1, unnormalized: false, from: cell.contentFrom, to: cell.contentTo }),
 		selection: EditorSelection.cursor(cell.contentTo),
 	}).state;
 };

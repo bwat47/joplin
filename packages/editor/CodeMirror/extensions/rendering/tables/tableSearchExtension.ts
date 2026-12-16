@@ -43,7 +43,7 @@ const selectionTreeReady = (state: EditorState, selection: TextRange) =>
 	tableTreeReady(state, selection.from)
 	&& (selection.to <= selection.from || tableTreeReady(state, selection.to - 1));
 
-const mapRevealedTable = (previous: TextRange, tr: Transaction): TextRange | null => {
+const mapRevealedTable = (previous: TextRange, tr: Transaction) => {
 	const selection = tr.newSelection.main;
 	for (const [fromAssoc, toAssoc] of [[1, -1], [-1, 1]] as const) {
 		const from = tr.changes.mapPos(previous.from, fromAssoc, MapMode.TrackDel);
