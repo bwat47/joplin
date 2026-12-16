@@ -1,16 +1,8 @@
-// Table editing commands for the CodeMirror Markdown editor.
-// These commands detect tables via the syntax tree and manipulate them with
-// tableUtils.ts, coordinating with the rendered table cell editor when active.
-
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tableUtils';
 import { getActiveCell, tableSourceAt } from '../tables/activeCellState';
 import { applyTableCommand, moveToAdjacentCell } from '../tables/tableEditing';
-
-// ---------------------------------------------------------------------------
-// Table context detection
-// ---------------------------------------------------------------------------
 
 const getTableContext = (state: EditorState) => {
 	const pos = state.selection.main.head;
@@ -18,10 +10,6 @@ const getTableContext = (state: EditorState) => {
 	const cell = source && cellAtPosition(source, pos, 'ignore');
 	return source && cell ? { source, cell } : null;
 };
-
-// ---------------------------------------------------------------------------
-// Table editing commands
-// ---------------------------------------------------------------------------
 
 const tableCommand = (action: TableAction) => (view: EditorView) => {
 	const ctx = getTableContext(view.state);

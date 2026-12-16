@@ -1,10 +1,3 @@
-// Joplin-native interactive table editor widget for CodeMirror 6.
-// Clean design: no grip columns, table stays flush-left.
-// - Hover near row/column edges → "+" button appears via absolute positioning
-// - Right-click any cell → context menu for insert/move/delete
-// - Clicking a cell edits its Markdown in a nested CodeMirror editor (see tables/cellEditor.ts)
-// - Tab/Shift+Tab → navigate cells, Enter → next row (adds new row on last row)
-
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { cellAtPosition, tableFromSource, TableSource } from '../../utils/markdown/tableUtils';
 import { EditorSettings } from '../../../types';
@@ -22,7 +15,6 @@ import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainer
 import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
-// Short class name prefix
 const W = tableContainerClass;
 const CELL = 'cm-tw-c';
 const HDR = 'cm-tw-h';
@@ -216,7 +208,6 @@ class TableWidget extends WidgetType {
 	public ignoreEvent() { return true; }
 }
 
-// ===================== THEME =====================
 const tableTheme = EditorView.theme({
 	// Root — no border, no background, just positioning context
 	[`& .${W}`]: {
@@ -366,7 +357,6 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 	}
 });
 
-// ===================== EXTENSION =====================
 const renderTables = (context: RenderedContentContext) => {
 	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
 	return [
