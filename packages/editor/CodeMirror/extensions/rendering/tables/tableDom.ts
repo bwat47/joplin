@@ -1,5 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { tableRangeAt, tableSourceAt } from '../../../tables/activeCellState';
+import { replaceTable } from '../../../tables/tableEditing';
+import { CellLocation, Table, tableFromSource } from '../../../utils/markdown/tableUtils';
 
 export const tableContainerClass = 'cm-tw';
 export const cellTextClass = 'cm-tw-text';
@@ -29,6 +31,31 @@ export const findTableContainer = (view: EditorView, tableFrom: number) => {
 		if (getContainerFrom(view, container) === tableFrom) return container;
 	}
 	return null;
+};
+
+const restoreScrollAfterRebuild = (view: EditorView, container: HTMLElement, from: number) => {
+	const scrollLeft = container.scrollLeft;
+	if (scrollLeft <= 0) return;
+	container.ownerDocument.defaultView?.requestAnimationFrame(() => {
+		const rebuilt = findTableContainer(view, from);
+		if (rebuilt) rebuilt.scrollLeft = scrollLeft;
+	});
+};
+
+export type StructuralChange = (current: Table)=> Table | 'delete' | null;
+
+// A change returns null when it does not apply, or 'delete' to remove the table.
+export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, change: StructuralChange, target: ((next: Table)=> CellLocation) | null) => {
+	const source = tableSourceForContainer(view, container);
+	const current = source && tableFromSource(source);
+	const next = current && change(current);
+	if (!source || !next) return;
+	if (next === 'delete') {
+		replaceTable(view, source, null, null, origin, true);
+	} else {
+		restoreScrollAfterRebuild(view, container, source.from);
+		replaceTable(view, source, next, target ? target(next) : null, origin, true);
+	}
 };
 
 // Shared by successive widgets for the same table. CodeMirror asks for the replacement's

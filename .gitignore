@@ -1238,6 +1238,8 @@ packages/editor/CodeMirror/extensions/rendering/tables/cellText.js
 packages/editor/CodeMirror/extensions/rendering/tables/renderInlineMarkdown.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/renderInlineMarkdown.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableAlignmentExtension.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableContextMenu.test.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableContextMenu.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableDecorationField.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableDom.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableDom.js

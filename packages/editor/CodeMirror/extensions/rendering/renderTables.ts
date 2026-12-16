@@ -6,23 +6,19 @@
 // - Tab/Shift+Tab → navigate cells, Enter → next row (adds new row on last row)
 
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
-import {
-	cellAtPosition, clampCellTarget, CellLocation, tableFromSource, TableSource,
-	addRow, addColumn, deleteRow, deleteColumn,
-	swapRows, swapColumns,
-	Table,
-} from '../../utils/markdown/tableUtils';
+import { cellAtPosition, tableFromSource, TableSource, addRow, addColumn } from '../../utils/markdown/tableUtils';
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
-import { activeCellField, getActiveCell } from '../../tables/activeCellState';
-import { openCell, replaceTable } from '../../tables/tableEditing';
+import { activeCellField } from '../../tables/activeCellState';
+import { openCell } from '../../tables/tableEditing';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
+import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
-import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
+import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
 import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
@@ -30,9 +26,6 @@ import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMa
 const W = tableContainerClass;
 const CELL = 'cm-tw-c';
 const HDR = 'cm-tw-h';
-const CTX = 'cm-tw-ctx';
-
-const contextMenuClosers: WeakMap<HTMLElement, ()=> void> = new WeakMap();
 
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
@@ -66,7 +59,6 @@ class TableWidget extends WidgetType {
 	}
 
 	public destroy(dom: HTMLElement) {
-		contextMenuClosers.get(dom)?.();
 		this.measurement.stopObserving(dom);
 	}
 
@@ -90,41 +82,15 @@ class TableWidget extends WidgetType {
 		// Use the owning document/window instead of globals so that
 		// the widget works correctly in separate Electron windows.
 		const doc = view.dom.ownerDocument;
-		const win = doc.defaultView!;
 
 		const table = tableFromSource(this.source);
 		const numCols = table.header.cells.length;
 		const numBodyRows = table.body.length;
-		const allCells: HTMLElement[][] = [];
 
 		const container = doc.createElement('div');
 		container.classList.add(W);
 
 		const tableEl = doc.createElement('table');
-
-		const restoreScrollAfterRebuild = () => {
-			const scrollLeft = container.scrollLeft;
-			const from = getContainerFrom(view, container);
-			if (scrollLeft <= 0 || from < 0) return;
-			win.requestAnimationFrame(() => {
-				const rebuilt = findTableContainer(view, from);
-				if (rebuilt) rebuilt.scrollLeft = scrollLeft;
-			});
-		};
-
-		// An edit returns null when it does not apply, or 'delete' to remove the table.
-		const applyStructuralEdit = (origin: CellLocation, edit: (current: Table)=> Table | 'delete' | null, target: ((next: Table)=> CellLocation) | null) => {
-			const source = tableSourceForContainer(view, container);
-			const current = source && tableFromSource(source);
-			const next = current && edit(current);
-			if (!source || !next) return;
-			if (next === 'delete') {
-				replaceTable(view, source, null, null, origin, true);
-			} else {
-				restoreScrollAfterRebuild();
-				replaceTable(view, source, next, target ? target(next) : null, origin, true);
-			}
-		};
 
 		const findModifiedLink = (e: MouseEvent) => {
 			const settings = view.state.facet(editorSettingsFacet);
@@ -154,7 +120,7 @@ class TableWidget extends WidgetType {
 					const source = tableSourceForContainer(view, container);
 					if (source) openCell(view, source, { row: r, column: c }, offset);
 				};
-				el.oncontextmenu = (e) => showCtx(e, r, c);
+				el.oncontextmenu = (e) => view.plugin(tableContextMenu)?.open(e, container, { row: r, column: c });
 			}
 
 			return el;
@@ -184,27 +150,25 @@ class TableWidget extends WidgetType {
 
 		const mkAddColBtn = (afterCol: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ac', view.state.phrase('Add column to the right'), anchorCell, () => {
-				applyStructuralEdit({ row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
+				applyStructuralEdit(view, container, { row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
 			});
 		};
 
 		const mkAddRowBtn = (afterBodyIdx: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ar', view.state.phrase('Add row below'), anchorCell, () => {
-				applyStructuralEdit({ row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
+				applyStructuralEdit(view, container, { row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
 			});
 		};
 
 		// ---- Build header ----
 		const thead = doc.createElement('thead');
 		const headerTr = doc.createElement('tr');
-		allCells[0] = [];
 		for (let c = 0; c < numCols; c++) {
 			const cell = mkCell(table.header.cells[c].content, 0, c, true);
 			// "+" on right edge of every header cell → add column
 			if (!this.readOnly) mkAddColBtn(c, cell);
 			// "+" on bottom edge of first header cell → add row below header
 			if (!this.readOnly && c === 0) mkAddRowBtn(-1, cell);
-			allCells[0].push(cell);
 			headerTr.appendChild(cell);
 		}
 		thead.appendChild(headerTr);
@@ -214,170 +178,16 @@ class TableWidget extends WidgetType {
 		const tbody = doc.createElement('tbody');
 		for (let r = 0; r < numBodyRows; r++) {
 			const tr = doc.createElement('tr');
-			allCells[r + 1] = [];
 			for (let c = 0; c < numCols; c++) {
 				const cell = mkCell(table.body[r].cells[c].content, r + 1, c, false);
 				// "+" on bottom edge of first column cell → add row
 				if (!this.readOnly && c === 0) mkAddRowBtn(r, cell);
-				allCells[r + 1].push(cell);
 				tr.appendChild(cell);
 			}
 			tbody.appendChild(tr);
 		}
 		tableEl.appendChild(tbody);
 		container.appendChild(tableEl);
-
-		// ---- Highlight helpers ----
-		const highlightRow = (rowIdx: number) => {
-			if (rowIdx >= 0 && rowIdx < allCells.length) {
-				for (const cell of allCells[rowIdx]) {
-					cell.classList.add('cm-tw-hl');
-				}
-			}
-		};
-		const highlightCol = (colIdx: number) => {
-			for (const row of allCells) {
-				if (colIdx >= 0 && colIdx < row.length) {
-					row[colIdx].classList.add('cm-tw-hl');
-				}
-			}
-		};
-		const clearHighlight = () => {
-			for (const el of tableEl.querySelectorAll('.cm-tw-hl')) {
-				el.classList.remove('cm-tw-hl');
-			}
-		};
-
-		// ---- Context menu ----
-		const showCtx = (e: MouseEvent, r: number, c: number) => {
-			e.preventDefault();
-			contextMenuClosers.get(container)?.();
-			clearHighlight();
-
-			// Dimensions come from the current source, not the snapshot this widget was built from.
-			const current = tableSourceForContainer(view, container);
-			if (!current) return;
-
-			const menu = doc.createElement('div');
-			menu.classList.add(CTX);
-			// Use viewport coordinates since the menu is position:fixed
-			menu.style.left = `${e.clientX}px`;
-			menu.style.top = `${e.clientY}px`;
-
-			let isOpen = true;
-			let timerId: number | null = null;
-			const close = () => {
-				if (!isOpen) return;
-				isOpen = false;
-				if (timerId !== null) win.clearTimeout(timerId);
-				if (contextMenuClosers.get(container) === close) contextMenuClosers.delete(container);
-				clearHighlight();
-				menu.remove();
-				doc.removeEventListener('mousedown', close);
-				win.removeEventListener('scroll', close, true);
-			};
-			contextMenuClosers.set(container, close);
-
-			type MenuItem = { icon: string; label: string; action: ()=> void; hlRow?: number; hlCol?: number; danger?: boolean };
-			type MenuEntry = MenuItem | 'divider';
-
-			// Localised via the CodeMirror phrase table. Each string below must
-			// also exist as a _() entry in the host's localisation table (desktop:
-			// gui/NoteEditor/NoteBody/CodeMirror/v6/utils/localisation.ts).
-			const _ = (text: string) => view.state.phrase(text);
-			const cols = current.columnCount;
-			const bodyRows = current.rows.length - 1;
-
-			// Inserted cells are opened. Moves and deletions keep editing only if a cell was active.
-			const keepEditing = !!getActiveCell(view.state);
-			const edit = (change: (t: Table)=> Table | 'delete' | null, target: (t: Table)=> CellLocation, opensCell: boolean) => () => {
-				applyStructuralEdit({ row: r, column: c }, change, opensCell || keepEditing ? target : null);
-			};
-
-			// Grouped into: insert, move, then delete, with dividers between.
-			const insertGroup: MenuItem[] = [];
-			if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit(t => addRow(t, r - 2), () => ({ row: r, column: c }), true) });
-			insertGroup.push(
-				{ icon: '⤓', label: _('Insert row below'), action: edit(t => addRow(t, r - 1), () => ({ row: r + 1, column: c }), true) },
-				{ icon: '⇤', label: _('Insert column left'), action: edit(t => addColumn(t, c - 1), () => ({ row: r, column: c }), true) },
-				{ icon: '⇥', label: _('Insert column right'), action: edit(t => addColumn(t, c), () => ({ row: r, column: c + 1 }), true) },
-			);
-
-			const moveGroup: MenuItem[] = [];
-			if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit(t => swapRows(t, r - 1, r - 2), () => ({ row: r - 1, column: c }), false), hlRow: r });
-			if (r > 0 && r < bodyRows) moveGroup.push({ icon: '↓', label: _('Move row down'), action: edit(t => swapRows(t, r - 1, r), () => ({ row: r + 1, column: c }), false), hlRow: r });
-			if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit(t => swapColumns(t, c, c - 1), () => ({ row: r, column: c - 1 }), false), hlCol: c });
-			if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit(t => swapColumns(t, c, c + 1), () => ({ row: r, column: c + 1 }), false), hlCol: c });
-
-			const deleteGroup: MenuItem[] = [
-				{
-					icon: '✕',
-					label: _('Delete row'),
-					danger: true,
-					action: edit(t => (r === 0 ? 'delete' : deleteRow(t, r - 1)), t => clampCellTarget(t, r, c), false),
-					hlRow: r,
-				},
-				{
-					icon: '✕',
-					label: _('Delete column'),
-					danger: true,
-					action: edit(t => (cols <= 1 ? 'delete' : deleteColumn(t, c)), t => clampCellTarget(t, r, c), false),
-					hlCol: c,
-				},
-			];
-
-			const entries: MenuEntry[] = [];
-			for (const group of [insertGroup, moveGroup, deleteGroup]) {
-				if (!group.length) continue;
-				if (entries.length) entries.push('divider');
-				entries.push(...group);
-			}
-
-			for (const entry of entries) {
-				if (entry === 'divider') {
-					const sep = doc.createElement('div');
-					sep.classList.add('cm-tw-ctx-divider');
-					menu.appendChild(sep);
-					continue;
-				}
-				const div = doc.createElement('div');
-				div.classList.add('cm-tw-ctx-item');
-				if (entry.danger) div.classList.add('cm-tw-ctx-danger');
-				const icon = doc.createElement('span');
-				icon.classList.add('cm-tw-ctx-icon');
-				icon.textContent = entry.icon;
-				const label = doc.createElement('span');
-				label.classList.add('cm-tw-ctx-label');
-				label.textContent = entry.label;
-				div.appendChild(icon);
-				div.appendChild(label);
-				div.onmouseenter = () => {
-					clearHighlight();
-					if (entry.hlRow !== undefined) highlightRow(entry.hlRow);
-					if (entry.hlCol !== undefined) highlightCol(entry.hlCol);
-				};
-				div.onmouseleave = () => clearHighlight();
-				div.onmousedown = (ev) => {
-					ev.preventDefault();
-					ev.stopPropagation();
-					close();
-					entry.action();
-				};
-				menu.appendChild(div);
-			}
-			container.appendChild(menu);
-			// Clamp menu position so it stays within the viewport
-			const menuRect = menu.getBoundingClientRect();
-			const vw = win.innerWidth;
-			const vh = win.innerHeight;
-			if (menuRect.right > vw) menu.style.left = `${vw - menuRect.width - 4}px`;
-			if (menuRect.bottom > vh) menu.style.top = `${vh - menuRect.height - 4}px`;
-			timerId = win.setTimeout(() => {
-				doc.addEventListener('mousedown', close);
-				// Close menu on any scroll (capture phase catches scrollable parents)
-				win.addEventListener('scroll', close, true);
-			}, 0);
-		};
 
 		this.measurement.observe(container);
 
@@ -479,11 +289,6 @@ const tableTheme = EditorView.theme({
 		backgroundColor: 'var(--joplin-background-color3, #f0f0f0)',
 	},
 
-	// Highlight for row/column on context menu hover
-	['& .cm-tw-hl']: {
-		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.12)) !important',
-	},
-
 	['& .cm-tw-ac-wrap']: {
 		position: 'absolute',
 		top: '50%',
@@ -538,47 +343,6 @@ const tableTheme = EditorView.theme({
 			borderColor: 'var(--joplin-color3, #0078ff)',
 		},
 	},
-
-	// Context menu
-	[`& .${CTX}`]: {
-		position: 'fixed',
-		backgroundColor: 'var(--joplin-background-color, #fff)',
-		border: '1px solid var(--joplin-divider-color, #ccc)',
-		borderRadius: '6px',
-		boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
-		zIndex: '100',
-		minWidth: '190px',
-		padding: '4px 0',
-		fontSize: '13px',
-		'& .cm-tw-ctx-item': {
-			display: 'flex',
-			alignItems: 'center',
-			gap: '10px',
-			padding: '6px 14px',
-			cursor: 'pointer',
-			whiteSpace: 'nowrap',
-			color: 'var(--joplin-color, #222)',
-			'&:hover': {
-				backgroundColor: 'var(--joplin-background-color-hover3, #f0f0f0)',
-			},
-		},
-		'& .cm-tw-ctx-icon': {
-			flex: '0 0 auto',
-			width: '16px',
-			textAlign: 'center',
-			fontSize: '14px',
-			lineHeight: '1',
-			opacity: '0.75',
-		},
-		'& .cm-tw-ctx-danger': {
-			color: 'var(--joplin-destructive-color, #d3392c)',
-		},
-		'& .cm-tw-ctx-divider': {
-			height: '1px',
-			margin: '4px 0',
-			backgroundColor: 'var(--joplin-divider-color, #ddd)',
-		},
-	},
 });
 
 // View plugin that tags table widget containers with a class when the
@@ -612,6 +376,7 @@ const renderTables = (context: RenderedContentContext) => {
 		tableAlignmentExtension,
 		tableHistoryExtension,
 		decorations,
+		tableContextMenu,
 		cellEditorPlugin,
 		selectionHighlight,
 		keymap.of([
