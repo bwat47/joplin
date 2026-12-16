@@ -51,7 +51,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 	const before = getActiveCell(tr.startState);
 	const after = getActiveCell(tr.state);
 	if (!before || !after || tr.annotation(structuralTableEdit)) return false;
-	if (before.layoutId !== after.layoutId && tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
+	if (before.opening !== after.opening && tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
 	let safe = true;
 	tr.changes.iterChangedRanges((fromA, toA) => {
 		const inCell = fromA >= before.from && toA <= before.to;
@@ -59,7 +59,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 		if (!inCell && !outsideTable) safe = false;
 	});
 	// Padding and delimiter changes leave the rendered cells intact, including on undo.
-	const aligned = before.layoutId === after.layoutId && tr.effects.some(effect => effect.is(cellRangeEffect));
+	const aligned = before.opening === after.opening && tr.effects.some(effect => effect.is(cellRangeEffect));
 	return safe || aligned;
 };
 

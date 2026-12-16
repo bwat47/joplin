@@ -125,7 +125,7 @@ class CellEditorPlugin {
 			// History can restore a selection in the same layout without reopening the editor.
 			if (!session) {
 				this.pendingOpen = null;
-			} else if (session.layoutId !== getActiveCell(tr.startState)?.layoutId || tr.annotation(structuralTableEdit)) {
+			} else if (session.opening !== getActiveCell(tr.startState)?.opening || tr.annotation(structuralTableEdit)) {
 				const active = this.view.dom.ownerDocument.activeElement;
 				this.pendingOpen = {
 					focusAtRequest: active,
@@ -138,7 +138,7 @@ class CellEditorPlugin {
 			if (after && selection) this.restoredSelection = selection.value;
 		}
 		const echo = update.transactions.length > 0 && update.transactions.every(tr => tr.annotation(cellSyncAnnotation));
-		const sameCell = before && after && before.layoutId === after.layoutId && !this.pendingOpen;
+		const sameCell = before && after && before.opening === after.opening && !this.pendingOpen;
 		if (echo && sameCell && this.mounted) return;
 		this.scheduleReconcile();
 	}
