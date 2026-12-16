@@ -221,18 +221,20 @@ export const parseTable = (text: string): Table | null => {
 	return source && tableFromSource(source);
 };
 
+const cellContent = (source: TableSource, cell: CellSourceRange) =>
+	source.text.slice(cell.contentFrom - source.from, cell.contentTo - source.from);
+
 export const tableFromSource = (source: TableSource) => {
-	const { text, from, rows, columnCount, delimiter } = source;
+	const { rows, columnCount, delimiter } = source;
 
 	// Pad the rendered table to its widest row without changing the source until
 	// a cell is opened. Extra body cells get empty headers and default alignment.
-	const content = (cell: CellSourceRange) => text.slice(cell.contentFrom - from, cell.contentTo - from);
 	const [header, ...body] = rows.map(row => {
-		const cells = row.cells.map(cell => ({ content: content(cell) }));
+		const cells = row.cells.map(cell => ({ content: cellContent(source, cell) }));
 		while (cells.length < columnCount) cells.push({ content: '' });
 		return { cells };
 	});
-	const alignments = delimiter.cells.map(cell => parseAlignment(content(cell)));
+	const alignments = delimiter.cells.map(cell => parseAlignment(cellContent(source, cell)));
 	while (alignments.length < columnCount) alignments.push(ColumnAlignment.None);
 	return { header, alignments, body };
 };
@@ -319,12 +321,13 @@ interface EditedCell {
 
 // All positions refer to the document after the content edit, before adjusting padding.
 // Only the active cell owns its typed edge spaces. Other cells use their parsed bounds.
-export const alignColumn = (source: TableSource, active: EditedCell, delimiterText: string) => {
+export const alignColumn = (source: TableSource, active: EditedCell) => {
 	const { column, row } = active;
 	const delimiter = source.delimiter.cells[column];
 	if (!delimiter || source.rows.some(line => !line.cells[column])) {
 		return { changes: [], leftPadding: 0 };
 	}
+	const delimiterText = cellContent(source, delimiter);
 	const alignment = parseAlignment(delimiterText);
 	const cells = source.rows.map((line, index) => {
 		const cell = line.cells[column];

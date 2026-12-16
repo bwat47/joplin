@@ -19,8 +19,7 @@ const tableAlignmentExtension = EditorState.transactionFilter.of(tr => {
 	const { table, cell } = resolved;
 	// Never consume non-layout text when the root changed an endpoint from outside.
 	if (cell.contentFrom !== cell.contentTo && (active.from > cell.contentFrom || active.to < cell.contentTo)) return tr;
-	const marker = table.delimiter.cells[active.column];
-	const { changes, leftPadding } = alignColumn(table, active, tr.newDoc.sliceString(marker.contentFrom, marker.contentTo));
+	const { changes, leftPadding } = alignColumn(table, active);
 	if (!changes.length) return tr;
 
 	const padding = ChangeSet.of(changes, tr.newDoc.length);
