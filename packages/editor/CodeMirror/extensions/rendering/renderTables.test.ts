@@ -1,4 +1,4 @@
-import { cellElement, cellTextElement, clickElement, createEditor } from '../../testing/tableTestUtils';
+import { cellElement, cellTextElement, clickElement, createEditor, openCellByClick } from '../../testing/tableTestUtils';
 import { cleanupEditors } from '../../testing/createTestEditor';
 import { getActiveCell } from '../../tables/activeCellState';
 
@@ -45,5 +45,29 @@ describe('renderTables', () => {
 
 		anchor.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
 		expect(container.classList.contains('cm-tw-mod-link')).toBe(false);
+	});
+
+	test('rendered cell coordinates should respect escaped pipes, padding and the delimiter row', async () => {
+		const source = '| a | b |\n| --- | --- |\n| x\\|y |   |';
+		const editor = await createEditor(source);
+		const header = new DOMRect(100, 20, 80, 30);
+		const first = new DOMRect(20, 50, 80, 30);
+		const second = new DOMRect(100, 50, 80, 30);
+		jest.spyOn(cellElement(editor, 0, 1), 'getBoundingClientRect').mockReturnValue(header);
+		jest.spyOn(cellElement(editor, 1, 0), 'getBoundingClientRect').mockReturnValue(first);
+		jest.spyOn(cellElement(editor, 1, 1), 'getBoundingClientRect').mockReturnValue(second);
+		expect(editor.coordsAtPos(source.indexOf('b'))).toBe(header);
+		expect(editor.coordsAtPos(source.lastIndexOf('---'))).toBe(header);
+		expect(editor.coordsAtPos(source.indexOf('y'))).toBe(first);
+		expect(editor.coordsAtPos(source.lastIndexOf('   '))).toBe(second);
+	});
+
+	test('root coordinates inside the open cell should come from the cell editor', async () => {
+		const editor = await createEditor('| a | b |\n|---|---|\n| xyz | y |');
+		const nested = await openCellByClick(editor, 1, 0);
+		const caret = { left: 10, right: 10, top: 200, bottom: 220 };
+		const coordsAtPos = jest.spyOn(nested, 'coordsAtPos').mockReturnValue(caret);
+		expect(editor.coordsAtPos(editor.state.selection.main.head)).toEqual(caret);
+		expect(coordsAtPos).toHaveBeenCalledWith(3, expect.anything());
 	});
 });
