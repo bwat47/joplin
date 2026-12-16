@@ -184,8 +184,9 @@ class TableWidget extends WidgetType {
 		this.measurement.observe(container);
 
 		container.addEventListener('mousedown', (e) => {
-			// Scrollbar clicks must not move focus out of the active cell editor.
-			if (e.target === container) {
+			// Scrollbar clicks must not move focus out of the active cell editor. A right click
+			// would let the browser place the root caret on the widget boundary.
+			if (e.target === container || e.button === 2) {
 				e.preventDefault();
 				return;
 			}
