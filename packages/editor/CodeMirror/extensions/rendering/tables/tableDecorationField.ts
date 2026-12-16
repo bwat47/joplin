@@ -63,30 +63,27 @@ const canReuseActiveDOM = (tr: Transaction) => {
 	return safe || aligned;
 };
 
-const tableDecorationField = (createWidget: CreateTableWidget) => {
-	const field = StateField.define<DecorationSet>({
-		create: state => buildDecorations(state, createWidget, Decoration.none, undefined),
-		update(decorations, tr) {
-			const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
-			const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;
-			const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
-			const revealChanged = getRevealedTable(tr.state) !== getRevealedTable(tr.startState);
-			if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
+const tableDecorationField = (createWidget: CreateTableWidget) => StateField.define<DecorationSet>({
+	create: state => buildDecorations(state, createWidget, Decoration.none, undefined),
+	update(decorations, tr) {
+		const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
+		const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;
+		const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
+		const revealChanged = getRevealedTable(tr.state) !== getRevealedTable(tr.startState);
+		if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
 
-			// An unpadded first cell can start at the widget boundary. Inserting
-			// padding there moves the mapped decoration past the table start.
-			const before = getActiveCell(tr.startState);
-			const activeWidget = before && canReuseActiveDOM(tr)
-				? findTableDecoration(decorations, before.tableFrom, 'from')?.value.spec.widget
-				: undefined;
-			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeWidget);
-		},
-		provide: f => [
-			EditorView.decorations.from(f),
-			EditorView.atomicRanges.of(view => view.state.field(f)),
-		],
-	});
-	return field;
-};
+		// An unpadded first cell can start at the widget boundary. Inserting
+		// padding there moves the mapped decoration past the table start.
+		const before = getActiveCell(tr.startState);
+		const activeWidget = before && canReuseActiveDOM(tr)
+			? findTableDecoration(decorations, before.tableFrom, 'from')?.value.spec.widget
+			: undefined;
+		return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeWidget);
+	},
+	provide: f => [
+		EditorView.decorations.from(f),
+		EditorView.atomicRanges.of(view => view.state.field(f)),
+	],
+});
 
 export default tableDecorationField;
