@@ -2,9 +2,11 @@ import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tableUtils';
 import { getActiveCell, tableSourceAt } from '../tables/activeCellState';
-import { applyTableCommand, moveToAdjacentCell } from '../tables/tableEditing';
+import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../tables/tableEditing';
 
 const getTableContext = (state: EditorState) => {
+	const active = getActiveTable(state);
+	if (active) return { source: active.table, cell: active.session };
 	const pos = state.selection.main.head;
 	const source = tableSourceAt(state, pos);
 	const cell = source && cellAtPosition(source, pos, 'ignore');

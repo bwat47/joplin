@@ -3,7 +3,8 @@ import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor, { cleanupEditors, trackEditor } from '../testing/createTestEditor';
-import { tableSourceAt } from '../tables/activeCellState';
+import { activeCellField, tableSourceAt } from '../tables/activeCellState';
+import { openCell } from '../tables/tableEditing';
 import { tableAddRow, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
 
 describe('tableCommands', () => {
@@ -58,6 +59,16 @@ describe('tableCommands', () => {
 		const editor = await createEditor(doc, EditorSelection.cursor(2), ['Table']);
 		expect(tableDeleteRow(editor)).toBe(true);
 		expect(editor.state.doc.toString()).toBe('\nNext paragraph');
+	});
+
+	it('uses the active cell session when the root selection is elsewhere in the table', async () => {
+		const doc = '| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |';
+		const editor = await createEditor(doc, EditorSelection.cursor(0), ['Table'], [activeCellField]);
+		const source = tableSourceAt(editor.state, 0)!;
+		expect(openCell(editor, source, { row: 2, column: 1 }, undefined)).toBe(true);
+		editor.dispatch({ selection: { anchor: 0 } });
+		expect(tableDeleteRow(editor)).toBe(true);
+		expect(editor.state.doc.toString()).toBe('| A   | B   |\n| --- | --- |\n| 1   | 2   |');
 	});
 
 	it('does not modify a read-only editor', async () => {
