@@ -4,14 +4,14 @@ import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { TableSource } from '../../../utils/markdown/tableUtils';
 import { getActiveCell, cellRangeEffect, structuralTableEdit } from '../../../tables/activeCellState';
-import { revealedTable } from './tableSearchExtension';
+import { getRevealedTable } from './tableSearchExtension';
 import { getTableRange, readActiveTable, readTableSource } from '../../../tables/tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 
 const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, activeWidget: WidgetType | undefined) => {
 	const ranges: Range<Decoration>[] = [];
-	const revealed = state.field(revealedTable, false);
+	const revealed = getRevealedTable(state);
 	const addTable = (source: TableSource, reuseDOM: boolean) => {
 		// Even a whole-table replacement can reuse the previous measurement.
 		const prev = reuseDOM ? activeWidget : findTableDecoration(previous, source.from, 'from')?.value.spec.widget;
@@ -70,7 +70,7 @@ const tableDecorationField = (createWidget: CreateTableWidget) => {
 			const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
 			const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;
 			const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
-			const revealChanged = tr.state.field(revealedTable, false) !== tr.startState.field(revealedTable, false);
+			const revealChanged = getRevealedTable(tr.state) !== getRevealedTable(tr.startState);
 			if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
 
 			// An unpadded first cell can start at the widget boundary. Inserting

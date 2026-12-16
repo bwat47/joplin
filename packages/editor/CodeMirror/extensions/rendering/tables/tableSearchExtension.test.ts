@@ -75,6 +75,18 @@ describe('tableSearchExtension', () => {
 		expect(editor.state.doc.toString()).toBe(markdown);
 	});
 
+	test('finding another match in the same cell keeps its editor open', async () => {
+		const editor = await createEditor('| A | B |\n|---|---|\n| apple apple | pear |');
+		searchFor(editor, 'apple');
+		await rootCommand(editor, closeSearchPanel);
+		await rootCommand(editor, findNext);
+		const nested = cellEditor(editor)!;
+		await rootCommand(editor, findNext);
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.state.selection.main.from).toBe(6);
+		expect(selected(nested)).toBe('apple');
+	});
+
 	test('closed-panel shortcuts search the whole document from inside the nested editor', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| apple | apple |\n\napple');
 		searchFor(editor, 'apple');
@@ -234,6 +246,10 @@ describe('tableSearchExtension', () => {
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 0)]);
 		await rootCommand(readOnly, findNext);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 1)]);
+		readOnly.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'A' })) });
+		expect(outlinedCells(readOnly)).toEqual([]);
+		await rootCommand(readOnly, findNext);
+		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 0, 0)]);
 		readOnly.dispatch({ selection: { anchor: 0 } });
 		expect(readOnly.dom.querySelector('.cm-tw-match-current')).toBeNull();
 	});
@@ -267,6 +283,16 @@ describe('tableSearchExtension', () => {
 			expect(syntaxTreeAvailable(editor.state, markdown.length)).toBe(false);
 			return editor;
 		};
+
+		// Moving away before parsing finishes cancels the pending match.
+		const cancelled = createUnparsedEditor();
+		searchFor(cancelled, 'apple');
+		await rootCommand(cancelled, findNext);
+		cancelled.dispatch({ selection: { anchor: markdown.indexOf('pear') } });
+		forceParsing(cancelled, cancelled.state.doc.length);
+		await flush();
+		expect(cancelled.dom.querySelector('.cm-tw-source')).toBeNull();
+		expect(cancelled.dom.querySelector('.cm-tw')).not.toBeNull();
 
 		// Panel open: table is revealed as raw source when parsing catches up.
 		const editor = createUnparsedEditor();
