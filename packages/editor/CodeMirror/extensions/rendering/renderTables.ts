@@ -183,13 +183,13 @@ class TableWidget extends WidgetType {
 		};
 
 		const mkAddColBtn = (afterCol: number, anchorCell: HTMLElement) => {
-			mkAddBtn('ac', 'Add column to the right', anchorCell, () => {
+			mkAddBtn('ac', view.state.phrase('Add column to the right'), anchorCell, () => {
 				applyStructuralEdit({ row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
 			});
 		};
 
 		const mkAddRowBtn = (afterBodyIdx: number, anchorCell: HTMLElement) => {
-			mkAddBtn('ar', 'Add row below', anchorCell, () => {
+			mkAddBtn('ar', view.state.phrase('Add row below'), anchorCell, () => {
 				applyStructuralEdit({ row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
 			});
 		};
