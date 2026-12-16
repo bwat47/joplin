@@ -3,12 +3,20 @@ import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor, { cleanupEditors, trackEditor } from '../testing/createTestEditor';
-import { getTableAtCursor, getCellAtCursor, tableAddRow, tableDeleteColumn, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
+import { cellAtPosition } from '../utils/markdown/tableUtils';
+import { tableSourceAt } from '../tables/activeCellState';
+import { tableAddRow, tableDeleteColumn, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
 
 describe('tableCommands', () => {
 	const createEditor = async (...args: Parameters<typeof createTestEditor>) => trackEditor(await createTestEditor(...args));
 
 	afterEach(cleanupEditors);
+
+	const tableAtCursor = (state: EditorState) => tableSourceAt(state, state.selection.main.head);
+	const cellAtCursor = (state: EditorState) => {
+		const table = tableAtCursor(state);
+		return table && cellAtPosition(table, state.selection.main.head, 'ignore');
+	};
 
 	it('wraps between rows in both directions and only appends past the last cell', async () => {
 		const doc = '| A | B |\n|---|---|\n| x | y |';
@@ -24,9 +32,8 @@ describe('tableCommands', () => {
 
 		editor.dispatch({ selection: { anchor: doc.indexOf('y') } });
 		expect(tableNextCell(editor)).toBe(true);
-		const table = getTableAtCursor(editor.state)!;
-		expect(table.rows).toHaveLength(3);
-		expect(getCellAtCursor(editor.state, table)).toEqual({ row: 2, column: 0 });
+		expect(tableAtCursor(editor.state)!.rows).toHaveLength(3);
+		expect(cellAtCursor(editor.state)).toEqual({ row: 2, column: 0 });
 	});
 
 	it('waits for parsing beyond the last row before allowing edits', () => {
@@ -35,11 +42,11 @@ describe('tableCommands', () => {
 		const doc = `${table}\n# Next heading\n\nmore`;
 		const state = EditorState.create({ doc, extensions: [markdown({ extensions: [GFM] })] });
 		expect(syntaxTree(state).topNode.getChild('Table')?.to).toBe(table.length);
-		expect(getTableAtCursor(state)).toBeNull();
+		expect(tableAtCursor(state)).toBeNull();
 
 		ensureSyntaxTree(state, doc.length, 1000);
 		const parsed = state.update({}).state;
-		expect(getTableAtCursor(parsed)?.to).toBe(table.length);
+		expect(tableAtCursor(parsed)?.to).toBe(table.length);
 	});
 
 	it.each(['> | A | B |\n> |---|---|\n> | 1 | 2 |', '- | A | B |\n  |---|---|\n  | 1 | 2 |'])(
@@ -81,48 +88,12 @@ describe('tableCommands', () => {
 		expect(editor.state.doc.toString()).toBe(doc);
 	});
 
-	it('should resolve correct column in table with outer pipes', async () => {
-		const doc = '| A | B |\n|---|---|\n| 1 | 2 |';
-		// Place cursor on "2"
-		const cursorPos = doc.indexOf('2');
-		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
-
-		const table = getTableAtCursor(editor.state);
-		expect(table).not.toBeNull();
-
-		const cell = getCellAtCursor(editor.state, table!);
-		expect(cell).not.toBeNull();
-		expect(cell!.row).toBe(1); // body row 0 → row 1
-		expect(cell!.column).toBe(1); // second column
-	});
-
-	it('should resolve correct column in table without outer pipes', async () => {
-		const doc = 'A | B\n---|---\n1 | 2';
-		// Place cursor on "2"
-		const cursorPos = doc.indexOf('2');
-		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
-
-		const table = getTableAtCursor(editor.state);
-		expect(table).not.toBeNull();
-
-		const cell = getCellAtCursor(editor.state, table!);
-		expect(cell).not.toBeNull();
-		expect(cell!.row).toBe(1); // body row 0 → row 1
-		expect(cell!.column).toBe(1); // second column
-	});
-
-	it('should resolve first column correctly in table without outer pipes', async () => {
-		const doc = 'A | B\n---|---\n1 | 2';
-		// Place cursor on "1"
-		const cursorPos = doc.indexOf('1');
-		const editor = await createEditor(doc, EditorSelection.cursor(cursorPos), ['Table']);
-
-		const table = getTableAtCursor(editor.state);
-		expect(table).not.toBeNull();
-
-		const cell = getCellAtCursor(editor.state, table!);
-		expect(cell).not.toBeNull();
-		expect(cell!.row).toBe(1);
-		expect(cell!.column).toBe(0); // first column
+	it.each([
+		{ doc: '| A | B |\n|---|---|\n| 1 | 2 |', text: '2', column: 1 },
+		{ doc: 'A | B\n---|---\n1 | 2', text: '2', column: 1 },
+		{ doc: 'A | B\n---|---\n1 | 2', text: '1', column: 0 },
+	])('should resolve column $column for the cursor before "$text" in $doc', async ({ doc, text, column }) => {
+		const editor = await createEditor(doc, EditorSelection.cursor(doc.indexOf(text)), ['Table']);
+		expect(cellAtCursor(editor.state)).toEqual({ row: 1, column });
 	});
 });

@@ -11,7 +11,7 @@ import { cellEditor, cellElement, cellTextElement, createEditor, flush, openCell
 import { cleanupEditors } from '../../../testing/createTestEditor';
 
 describe('renderInlineMarkdown', () => {
-	const render = (source: string, state: EditorState | null = null) => {
+	const render = (source: string, state = EditorState.create()) => {
 		const div = document.createElement('div');
 		renderInlineMarkdown(div, source, state);
 		return div;
@@ -42,7 +42,7 @@ describe('renderInlineMarkdown', () => {
 		{ input: '\\*literal\\*', expected: '*literal*', inner: '*literal*' },
 		{ input: '**a<BR />b**', expected: 'ab', inner: '<strong>a<br>b</strong>' },
 		{ input: '[a](https://example.com/a(b) "title")', expected: 'a', inner: '<a href="https://example.com/a(b)">a</a>' },
-		{ input: '[www.example.com](url)', expected: 'www.example.com', inner: '<a href="url">www.example.com</a>' },
+		{ input: '[www.example.com](url)', expected: 'www.example.com', inner: '<a href="url"><span class="cm-url">www.example.com</span></a>' },
 		{ input: '[a][ref]', expected: '[a][ref]', inner: '[a][ref]' },
 		{ input: 'line1<br>line2', expected: 'line1line2', inner: 'line1<br>line2' },
 	])('renders $input', ({ input, expected, inner }) => {

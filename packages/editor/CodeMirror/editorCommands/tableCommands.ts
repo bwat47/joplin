@@ -16,13 +16,10 @@ import { moveToAdjacentCell, replaceTable } from '../tables/tableEditing';
 // Table context detection
 // ---------------------------------------------------------------------------
 
-export const getTableAtCursor = (state: EditorState) => tableSourceAt(state, state.selection.main.head);
-
-export const getCellAtCursor = (state: EditorState, source: TableSource) => cellAtPosition(source, state.selection.main.head, 'ignore');
-
 const getTableContext = (state: EditorState) => {
-	const source = getTableAtCursor(state);
-	const cell = source && getCellAtCursor(state, source);
+	const pos = state.selection.main.head;
+	const source = tableSourceAt(state, pos);
+	const cell = source && cellAtPosition(source, pos, 'ignore');
 	return source && cell ? { source, cell } : null;
 };
 

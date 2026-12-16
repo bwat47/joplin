@@ -69,12 +69,11 @@ export const cellOffsetAtPoint = (cell: HTMLElement, x: number, y: number) => {
 const breakTag = new RegExp(`^${cellBreakPattern.source}$`, 'i');
 const literalToken = new RegExp([cellBreakPattern.source, /\\\|/.source].join('|'), 'gi');
 
-const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorState | null) => {
+const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorState) => {
 	parent.replaceChildren();
 	if (!text) return;
 	const doc = parent.ownerDocument;
-	const settings = state?.facet(editorSettingsFacet);
-	const tree = cellParser(settings ?? null).parse(text);
+	const tree = cellParser(state.facet(editorSettingsFacet)).parse(text);
 	const source = { sliceDoc: (from: number, to: number) => text.slice(from, to) };
 
 	const appendText = (target: HTMLElement, from: number, to: number) => {
@@ -89,7 +88,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 	let highlights: Highlight[] | undefined;
 	let nextHighlight = 0;
 	const appendHighlighted = (target: HTMLElement, from: number, to: number) => {
-		if (!state || from === to) return appendText(target, from, to);
+		if (from === to) return appendText(target, from, to);
 		if (!highlights) {
 			const ranges: Highlight[] = [];
 			highlightTree(tree, { style: tags => highlightingFor(state, tags) }, (from, to, classes) => {
@@ -133,7 +132,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 	};
 
 	const renderSource = (target: HTMLElement, node: SyntaxNode) => {
-		const className = state && markdownMarkClass(node.name);
+		const className = markdownMarkClass(node.name);
 		if (className && !breakTag.test(text.slice(node.from, node.to))) {
 			target = target.appendChild(doc.createElement('span'));
 			target.className = className;
@@ -177,7 +176,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 		}
 
 		const style = getStyleTags(node);
-		const classes = state && style && highlightingFor(state, style.tags);
+		const classes = style && highlightingFor(state, style.tags);
 		if (classes) element.className = classes;
 		const markClass = markdownMarkClass(node.name);
 		if (markClass) element.classList.add(markClass);

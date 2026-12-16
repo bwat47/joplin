@@ -13,7 +13,7 @@ import renderedSelection, { hiddenSyntaxFacet, updateInlineDecorationsEffect } f
 import { HiddenSyntaxRange } from './normalizeRenderedSelection';
 import { searchPanelOpen } from '@codemirror/search';
 
-export interface SourceRange {
+interface SourceRange {
 	from: number;
 	to: number;
 }
