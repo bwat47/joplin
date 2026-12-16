@@ -3,9 +3,9 @@ import { EditorState, Range, StateField, Transaction } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { TableSource } from '../../../utils/markdown/tableUtils';
-import { getActiveCell, cellRangeEffect, structuralTableEdit } from './activeCellState';
+import { getActiveCell, cellRangeEffect, structuralTableEdit } from '../../../tables/activeCellState';
 import { revealedTable } from './tableSearchExtension';
-import { getTableRange, readActiveTable, readTableSource } from './tableSource';
+import { getTableRange, readActiveTable, readTableSource } from '../../../tables/tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 

@@ -1231,11 +1231,9 @@ packages/editor/CodeMirror/extensions/rendering/replaceInlineHtml.test.js
 packages/editor/CodeMirror/extensions/rendering/replaceInlineHtml.js
 packages/editor/CodeMirror/extensions/rendering/replaceLinks.test.js
 packages/editor/CodeMirror/extensions/rendering/replaceLinks.js
-packages/editor/CodeMirror/extensions/rendering/tables/activeCellState.test.js
-packages/editor/CodeMirror/extensions/rendering/tables/activeCellState.js
-packages/editor/CodeMirror/extensions/rendering/tables/cellCommands.js
 packages/editor/CodeMirror/extensions/rendering/tables/cellEditor.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/cellEditor.js
+packages/editor/CodeMirror/extensions/rendering/tables/cellNavigation.js
 packages/editor/CodeMirror/extensions/rendering/tables/cellText.js
 packages/editor/CodeMirror/extensions/rendering/tables/renderInlineMarkdown.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/renderInlineMarkdown.js
@@ -1247,7 +1245,6 @@ packages/editor/CodeMirror/extensions/rendering/tables/tableHistoryExtension.tes
 packages/editor/CodeMirror/extensions/rendering/tables/tableHistoryExtension.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.js
-packages/editor/CodeMirror/extensions/rendering/tables/tableSource.js
 packages/editor/CodeMirror/extensions/rendering/types.js
 packages/editor/CodeMirror/extensions/rendering/utils/inlineHtml.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeBlockReplaceExtension.js
@@ -1269,6 +1266,10 @@ packages/editor/CodeMirror/pluginApi/PluginLoader.js
 packages/editor/CodeMirror/pluginApi/codeMirrorRequire.js
 packages/editor/CodeMirror/pluginApi/customEditorCompletion.test.js
 packages/editor/CodeMirror/pluginApi/customEditorCompletion.js
+packages/editor/CodeMirror/tables/activeCellState.test.js
+packages/editor/CodeMirror/tables/activeCellState.js
+packages/editor/CodeMirror/tables/tableEditing.js
+packages/editor/CodeMirror/tables/tableSource.js
 packages/editor/CodeMirror/testing/backspaceOnce.js
 packages/editor/CodeMirror/testing/createEditorControl.js
 packages/editor/CodeMirror/testing/createTestEditor.js

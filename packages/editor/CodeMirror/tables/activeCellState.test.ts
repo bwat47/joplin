@@ -2,8 +2,8 @@ import { Compartment, EditorSelection, EditorState, Transaction, TransactionSpec
 import { history, redo, undo } from '@codemirror/commands';
 import { activeCellField, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
 import { readTableSource } from './tableSource';
-import { setNoteIdEffect } from '../../selectedNoteIdExtension';
-import { simpleTable } from '../../../testing/tableTestUtils';
+import { setNoteIdEffect } from '../extensions/selectedNoteIdExtension';
+import { simpleTable } from '../testing/tableTestUtils';
 
 const readOnly = new Compartment();
 const createState = (doc: string) => EditorState.create({ doc, extensions: [activeCellField, history(), readOnly.of([])] });

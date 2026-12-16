@@ -5,8 +5,8 @@ import { EditorState, MapMode, StateEffect, StateField, Transaction } from '@cod
 import { Decoration, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { cellAtPosition, TextRange } from '../../../utils/markdown/tableUtils';
 import { sourceRangesFacet } from '../utils/makeInlineReplaceExtension';
-import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, selectionInCell, tableSourceAt } from './activeCellState';
-import { findTableRange, readTableSource, tableTreeReady } from './tableSource';
+import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, selectionInCell, tableSourceAt } from '../../../tables/activeCellState';
+import { findTableRange, readTableSource, tableTreeReady } from '../../../tables/tableSource';
 import { findTableContainer } from './tableDom';
 
 const sourceLine = Decoration.line({ class: 'cm-tw-source' });

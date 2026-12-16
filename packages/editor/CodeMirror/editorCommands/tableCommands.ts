@@ -4,9 +4,13 @@
 
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
-import { adjacentCell, cellAtPosition, CellLocation, tableFromSource, TableSource, addRow, addColumn, deleteRow, deleteColumn, Table } from '../utils/markdown/tableUtils';
-import { getActiveCell, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
-import { appendRowToSource, clampCellTarget, moveToAdjacentCell, replaceTable } from '../extensions/rendering/tables/cellCommands';
+import {
+	addColumn, addRow, adjacentCell, appendRowToSource,
+	cellAtPosition, CellLocation, clampCellTarget, deleteColumn,
+	deleteRow, Table, tableFromSource, TableSource,
+} from '../utils/markdown/tableUtils';
+import { getActiveCell, tableSourceAt } from '../tables/activeCellState';
+import { moveToAdjacentCell, replaceTable } from '../tables/tableEditing';
 
 // ---------------------------------------------------------------------------
 // Table context detection

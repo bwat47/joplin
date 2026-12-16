@@ -3,7 +3,7 @@ import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { redo, undo } from '@codemirror/commands';
-import { getActiveCell } from './activeCellState';
+import { getActiveCell } from '../../../tables/activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddRow } from '../../../editorCommands/tableCommands';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';

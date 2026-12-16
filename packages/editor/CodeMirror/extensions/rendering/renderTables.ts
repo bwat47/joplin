@@ -7,7 +7,7 @@
 
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import {
-	cellAtPosition, CellLocation, tableFromSource, TableSource,
+	cellAtPosition, clampCellTarget, CellLocation, tableFromSource, TableSource,
 	addRow, addColumn, deleteRow, deleteColumn,
 	swapRows, swapColumns,
 	Table,
@@ -15,14 +15,15 @@ import {
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
-import { activeCellField, getActiveCell } from './tables/activeCellState';
+import { activeCellField, getActiveCell } from '../../tables/activeCellState';
+import { openCell, replaceTable } from '../../tables/tableEditing';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
 import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
-import { clampCellTarget, enterTable, openCell, replaceTable } from './tables/cellCommands';
+import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 // Short class name prefix

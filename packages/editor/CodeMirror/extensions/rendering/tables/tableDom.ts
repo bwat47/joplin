@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { tableRangeAt, tableSourceAt } from './activeCellState';
+import { tableRangeAt, tableSourceAt } from '../../../tables/activeCellState';
 
 export const tableContainerClass = 'cm-tw';
 export const cellTextClass = 'cm-tw-text';

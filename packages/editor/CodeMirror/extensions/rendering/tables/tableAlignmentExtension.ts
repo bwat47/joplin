@@ -1,6 +1,6 @@
 import { ChangeSet, EditorSelection, EditorState } from '@codemirror/state';
 import { alignColumn } from '../../../utils/markdown/tableUtils';
-import { cellRangeEffect, changesInCell, getActiveCell, mapSession, openCellEffect, readSessionCell, selectionInCell, structuralTableEdit } from './activeCellState';
+import { cellRangeEffect, changesInCell, getActiveCell, mapSession, openCellEffect, readSessionCell, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
 
 // Root commands and edits forwarded from the nested editor share this path. Append
 // padding to the same transaction so the root history owns the entire edit.

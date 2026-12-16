@@ -152,6 +152,11 @@ export const resolveTableSource = (text: string, offset: number) => {
 	return delimiter ? { from: offset, to: offset + text.length, text, rows, columnCount, delimiter } : null;
 };
 
+export const clampCellTarget = (table: Table, row: number, column: number) => ({
+	row: Math.max(0, Math.min(row, table.body.length)),
+	column: Math.max(0, Math.min(column, table.header.cells.length - 1)),
+});
+
 // Return null before the first cell. Moving past the last cell targets the start
 // of the next row so the caller can append it or exit the table.
 export const adjacentCell = (cell: CellLocation, columnCount: number, direction: 1 | -1) => {
@@ -380,6 +385,11 @@ export const addRow = (table: Table, afterIndex: number): Table => {
 	newBody.splice(afterIndex + 1, 0, emptyRow(colCount));
 
 	return { ...table, body: newBody };
+};
+
+export const appendRowToSource = (source: TableSource) => {
+	const parsed = tableFromSource(source);
+	return addRow(parsed, parsed.body.length - 1);
 };
 
 // Insert a new empty column after the given index.

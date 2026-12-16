@@ -12,8 +12,9 @@ import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBra
 import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, selectionInCell, structuralTableEdit } from './activeCellState';
-import { closeCell, handleCellEnter, moveCellHorizontally, moveCellVertically, moveToAdjacentCell } from './cellCommands';
+import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
+import { closeCell, moveToAdjacentCell } from '../../../tables/tableEditing';
+import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
 import { historySelection } from './tableHistoryExtension';
 import { cellText, cellTextFilter, minimalTextChange } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';

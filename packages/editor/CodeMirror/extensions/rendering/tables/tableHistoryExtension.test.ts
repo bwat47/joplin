@@ -1,7 +1,7 @@
 import { EditorSelection } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { historyKeymap, redo, undo } from '@codemirror/commands';
-import { getActiveCell } from './activeCellState';
+import { getActiveCell } from '../../../tables/activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
 import { focus } from '@joplin/lib/utils/focusHandler';
