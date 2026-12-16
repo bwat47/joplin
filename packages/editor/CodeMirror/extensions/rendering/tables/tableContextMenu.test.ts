@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view';
+import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from '../../../tables/activeCellState';
 import { cleanupEditors } from '../../../testing/createTestEditor';
 import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
@@ -10,6 +11,19 @@ const openMenu = (editor: EditorView, row: number, column: number) => {
 
 describe('tableContextMenu', () => {
 	afterEach(cleanupEditors);
+
+	test('rebuilding the table releases the menu keyboard listener immediately', async () => {
+		const editor = await createEditor(simpleTable);
+		const menu = openMenu(editor, 1, 0)!;
+		const settings = editor.state.facet(editorSettingsFacet)!;
+		// Changing any setting reconfigures the editor, which rebuilds the table widget.
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, markdownMarkEnabled: !settings.markdownMarkEnabled }) });
+		expect(menu.isConnected).toBe(false);
+
+		const event = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+		window.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(false);
+	});
 
 	test('inserting a row keeps the clicked column and deleting it returns to the previous row', async () => {
 		const editor = await createEditor(simpleTable);

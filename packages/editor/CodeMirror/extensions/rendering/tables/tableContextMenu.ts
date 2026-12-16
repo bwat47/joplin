@@ -103,20 +103,15 @@ class TableContextMenu {
 	public constructor(private view: EditorView) {}
 
 	public update(update: ViewUpdate) {
-		if (!this.current) return;
 		// Menu items capture row and column indices, which an edit can invalidate.
 		if (update.docChanged || update.startState.readOnly !== update.state.readOnly) {
 			this.close();
-			return;
 		}
+	}
+
+	public docViewUpdate() {
 		// Rebuilding or unmounting the table widget removes the menu with it, but not its listeners.
-		this.view.requestMeasure({
-			key: this,
-			read: () => (this.current && !this.current.menu.isConnected ? this.current : null),
-			write: detached => {
-				if (detached && detached === this.current) this.close();
-			},
-		});
+		if (this.current && !this.current.menu.isConnected) this.close();
 	}
 
 	public destroy() {
