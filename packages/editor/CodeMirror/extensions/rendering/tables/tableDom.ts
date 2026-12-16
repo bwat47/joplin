@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view';
-import { tableRangeAt, tableSourceAt } from '../../../tables/activeCellState';
+import { getActiveCell, tableRangeAt, tableSourceAt } from '../../../tables/activeCellState';
 import { replaceTable } from '../../../tables/tableEditing';
-import { CellLocation, Table, tableFromSource } from '../../../utils/markdown/tableUtils';
+import { CellLocation, editTable, TableAction } from '../../../utils/markdown/tableUtils';
 
 export const tableContainerClass = 'cm-tw';
 export const cellTextClass = 'cm-tw-text';
@@ -42,20 +42,15 @@ const restoreScrollAfterRebuild = (view: EditorView, container: HTMLElement, fro
 	});
 };
 
-export type StructuralChange = (current: Table)=> Table | 'delete' | null;
-
-// A change returns null when it does not apply, or 'delete' to remove the table.
-export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, change: StructuralChange, target: ((next: Table)=> CellLocation) | null) => {
+export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, action: TableAction) => {
 	const source = tableSourceForContainer(view, container);
-	const current = source && tableFromSource(source);
-	const next = current && change(current);
-	if (!source || !next) return;
-	if (next === 'delete') {
-		replaceTable(view, source, null, null, origin, true);
-	} else {
-		restoreScrollAfterRebuild(view, container, source.from);
-		replaceTable(view, source, next, target ? target(next) : null, origin, true);
-	}
+	if (!source || view.state.readOnly) return;
+	const edit = editTable(source, origin, action);
+	if (!edit) return;
+	if (edit.text) restoreScrollAfterRebuild(view, container, source.from);
+	// Insertions open the new cell. Moves and deletions only follow an active editor.
+	const target = edit.inserted || getActiveCell(view.state) ? edit.target : null;
+	replaceTable(view, source, { text: edit.text, target, origin, openTarget: true });
 };
 
 // Shared by successive widgets for the same table. CodeMirror asks for the replacement's

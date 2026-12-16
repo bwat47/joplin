@@ -1,7 +1,6 @@
 import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
-import { addColumn, addRow, CellLocation, clampCellTarget, deleteColumn, deleteRow, swapColumns, swapRows, Table } from '../../../utils/markdown/tableUtils';
-import { getActiveCell } from '../../../tables/activeCellState';
-import { applyStructuralEdit, StructuralChange, tableSourceForContainer } from './tableDom';
+import { CellLocation, TableAction } from '../../../utils/markdown/tableUtils';
+import { applyStructuralEdit, tableSourceForContainer } from './tableDom';
 
 const menuClass = 'cm-tw-ctx';
 const highlightClass = 'cm-tw-hl';
@@ -62,39 +61,35 @@ const menuGroups = (view: EditorView, container: HTMLElement, { row: r, column: 
 	const cols = current.columnCount;
 	const bodyRows = current.rows.length - 1;
 
-	// Inserted cells are opened. Moves and deletions keep editing only if a cell was active.
-	const keepEditing = !!getActiveCell(view.state);
-	const edit = (change: StructuralChange, target: (t: Table)=> CellLocation, opensCell: boolean) => () => {
-		applyStructuralEdit(view, container, { row: r, column: c }, change, opensCell || keepEditing ? target : null);
-	};
+	const edit = (action: TableAction) => () => applyStructuralEdit(view, container, { row: r, column: c }, action);
 
 	const insertGroup: MenuItem[] = [];
-	if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit(t => addRow(t, r - 2), () => ({ row: r, column: c }), true) });
+	if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit('insertRowAbove') });
 	insertGroup.push(
-		{ icon: '⤓', label: _('Insert row below'), action: edit(t => addRow(t, r - 1), () => ({ row: r + 1, column: c }), true) },
-		{ icon: '⇤', label: _('Insert column left'), action: edit(t => addColumn(t, c - 1), () => ({ row: r, column: c }), true) },
-		{ icon: '⇥', label: _('Insert column right'), action: edit(t => addColumn(t, c), () => ({ row: r, column: c + 1 }), true) },
+		{ icon: '⤓', label: _('Insert row below'), action: edit('insertRowBelow') },
+		{ icon: '⇤', label: _('Insert column left'), action: edit('insertColumnLeft') },
+		{ icon: '⇥', label: _('Insert column right'), action: edit('insertColumnRight') },
 	);
 
 	const moveGroup: MenuItem[] = [];
-	if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit(t => swapRows(t, r - 1, r - 2), () => ({ row: r - 1, column: c }), false), highlight: 'row' });
-	if (r > 0 && r < bodyRows) moveGroup.push({ icon: '↓', label: _('Move row down'), action: edit(t => swapRows(t, r - 1, r), () => ({ row: r + 1, column: c }), false), highlight: 'row' });
-	if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit(t => swapColumns(t, c, c - 1), () => ({ row: r, column: c - 1 }), false), highlight: 'column' });
-	if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit(t => swapColumns(t, c, c + 1), () => ({ row: r, column: c + 1 }), false), highlight: 'column' });
+	if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit('moveRowUp'), highlight: 'row' });
+	if (r > 0 && r < bodyRows) moveGroup.push({ icon: '↓', label: _('Move row down'), action: edit('moveRowDown'), highlight: 'row' });
+	if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit('moveColumnLeft'), highlight: 'column' });
+	if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit('moveColumnRight'), highlight: 'column' });
 
 	const deleteGroup: MenuItem[] = [
 		{
 			icon: '✕',
 			label: _('Delete row'),
 			danger: true,
-			action: edit(t => (r === 0 ? 'delete' : deleteRow(t, r - 1)), t => clampCellTarget(t, r, c), false),
+			action: edit('deleteRow'),
 			highlight: 'row',
 		},
 		{
 			icon: '✕',
 			label: _('Delete column'),
 			danger: true,
-			action: edit(t => (cols <= 1 ? 'delete' : deleteColumn(t, c)), t => clampCellTarget(t, r, c), false),
+			action: edit('deleteColumn'),
 			highlight: 'column',
 		},
 	];

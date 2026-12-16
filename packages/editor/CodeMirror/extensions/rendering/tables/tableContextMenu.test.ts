@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
+import { getActiveCell } from '../../../tables/activeCellState';
 import { cleanupEditors } from '../../../testing/createTestEditor';
-import { cellElement, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 const openMenu = (editor: EditorView, row: number, column: number) => {
 	cellElement(editor, row, column).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -9,6 +10,30 @@ const openMenu = (editor: EditorView, row: number, column: number) => {
 
 describe('tableContextMenu', () => {
 	afterEach(cleanupEditors);
+
+	test('inserting a row keeps the clicked column and deleting it returns to the previous row', async () => {
+		const editor = await createEditor(simpleTable);
+		await clickContextMenuItem(editor, 1, 1, 'Insert row below');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
+
+		await clickContextMenuItem(editor, 2, 1, 'Delete row');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
+	});
+
+	test('moving and deleting columns without an active cell leaves the editor closed', async () => {
+		const editor = await createEditor(simpleTable);
+		await clickContextMenuItem(editor, 1, 1, 'Move column left');
+		expect(editor.state.doc.line(3).text).toBe('| y   | x   |');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		await clickContextMenuItem(editor, 1, 1, 'Delete column');
+		expect(editor.state.doc.line(3).text).toBe('| y   |');
+		expect(getActiveCell(editor.state)).toBeNull();
+
+		await clickContextMenuItem(editor, 1, 0, 'Delete column');
+		expect(editor.state.doc.toString()).toBe('');
+	});
 
 	test('keyboard navigation should select, highlight, and activate items without moving the cell caret', async () => {
 		const editor = await createEditor(simpleTable);

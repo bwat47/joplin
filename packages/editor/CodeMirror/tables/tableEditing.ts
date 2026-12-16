@@ -1,10 +1,10 @@
-import { EditorSelection, EditorState, Text } from '@codemirror/state';
+import { EditorSelection, EditorState } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { blur, focus } from '@joplin/lib/utils/focusHandler';
 import {
-	adjacentCell, appendRowToSource, CellLocation, resolveTableSource,
-	serializeTable, Table, tableFromSource, TableSource,
+	adjacentCell, CellLocation, editTable, resolveTableSource,
+	serializeTable, tableFromSource, TableAction, TableSource,
 	TextRange,
 } from '../utils/markdown/tableUtils';
 import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
@@ -27,9 +27,8 @@ export const openCell = (view: EditorView, table: TableSource, target: CellLocat
 
 	const active = getActiveCell(view.state);
 	if (active?.tableFrom !== table.from || active.unnormalized) {
-		// Only separate following text when normalizing, so entering a clean table never edits the note.
-		const { text, insert } = serializeReplacement(view.state.doc, table, tableFromSource(table));
-		if (text !== table.text) return replaceAndOpen(view, table, text, target, offset, insert, null, true);
+		const text = serializeTable(tableFromSource(table));
+		if (text !== table.text) return replaceTable(view, table, { text, target, offset, openTarget: true });
 	}
 	const session = createCellSession(table, target);
 	if (!session) return false;
@@ -69,50 +68,31 @@ export const exitTable = (view: EditorView, side: 'before' | 'after') => {
 	return true;
 };
 
-// `insert` may add a trailing newline after `text`, the serialized table. A null table deletes it.
-const serializeReplacement = (doc: Text, source: TableSource, newTable: Table | null) => {
-	const text = newTable ? serializeTable(newTable) : '';
-	// A blank line must separate the table from later text, or the parser absorbs it as rows.
-	const next = source.to < doc.length ? doc.lineAt(source.to + 1) : null;
-	const insert = newTable && next && /\S/.test(next.text) ? `${text}\n` : text;
-	return { text, insert };
-};
+interface Replacement {
+	text: string;
+	target: CellLocation | null;
+	openTarget: boolean;
+	offset?: number;
+	origin?: CellLocation;
+}
 
-export const replaceTable = (
-	view: EditorView,
-	source: TableSource,
-	newTable: Table | null,
-	target: CellLocation | null,
-	origin: CellLocation | null,
-	openTarget: boolean,
-) => {
+export const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, offset, origin }: Replacement) => {
 	if (view.state.readOnly) return false;
-	const { text, insert } = serializeReplacement(view.state.doc, source, newTable);
-	return replaceAndOpen(view, source, text, target, undefined, insert, origin, openTarget);
-};
+	// A blank line must separate the table from later text, or the parser absorbs it as rows.
+	const doc = view.state.doc;
+	const next = source.to < doc.length ? doc.lineAt(source.to + 1) : null;
+	const insert = text && next && /\S/.test(next.text) ? `${text}\n` : text;
+	const ranges = target && resolveTableSource(text, source.from);
+	const session = ranges && target ? createCellSession(ranges, target) : null;
+	if (target && !session) return false;
 
-const replaceAndOpen = (
-	view: EditorView,
-	source: TableSource,
-	text: string,
-	target: CellLocation | null,
-	offset: number | undefined,
-	insert: string,
-	origin: CellLocation | null,
-	openTarget: boolean,
-) => {
-	const ranges = resolveTableSource(text, source.from);
-	const cell = ranges && target ? ranges.rows[target.row]?.cells[target.column] : null;
-	if (target && !cell) return false;
-
-	const session = openTarget && ranges && target ? createCellSession(ranges, target) : null;
 	if (openTarget) {
 		if (session) handOffFocus(view);
 		else focus('tableEditing', view);
 	}
 	view.dispatch({
 		changes: { from: source.from, to: source.to, insert },
-		selection: cell ? cursorFor({ from: cell.contentFrom, to: cell.contentTo }, offset) : undefined,
+		selection: session ? cursorFor(session, offset) : undefined,
 		effects: openTarget ? (session ? openCellEffect.of(session) : closeCellEffect.of(null)) : undefined,
 		annotations: [structuralTableEdit.of(origin ?? target ?? true), isolateHistory.of('full')],
 		userEvent: 'input.table',
@@ -121,9 +101,15 @@ const replaceAndOpen = (
 	return true;
 };
 
+// Commands move the root cursor and follow it with the cell editor if active.
+export const applyTableCommand = (view: EditorView, source: TableSource, cell: CellLocation, action: TableAction) => {
+	const edit = editTable(source, cell, action);
+	return !!edit && replaceTable(view, source, { ...edit, openTarget: !!getActiveCell(view.state) });
+};
+
 export const openCellOrAppendRow = (view: EditorView, table: TableSource, target: CellLocation) => {
 	if (target.row < table.rows.length) return openCell(view, table, target, undefined);
-	return replaceTable(view, table, appendRowToSource(table), target, null, true);
+	return applyTableCommand(view, table, { row: target.row - 1, column: target.column }, 'insertRowBelow');
 };
 
 export const getActiveTable = (state: EditorState) => {

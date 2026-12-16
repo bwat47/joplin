@@ -6,7 +6,7 @@
 // - Tab/Shift+Tab → navigate cells, Enter → next row (adds new row on last row)
 
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
-import { cellAtPosition, tableFromSource, TableSource, addRow, addColumn } from '../../utils/markdown/tableUtils';
+import { cellAtPosition, tableFromSource, TableSource } from '../../utils/markdown/tableUtils';
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
@@ -150,13 +150,13 @@ class TableWidget extends WidgetType {
 
 		const mkAddColBtn = (afterCol: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ac', view.state.phrase('Add column to the right'), anchorCell, () => {
-				applyStructuralEdit(view, container, { row: 0, column: afterCol }, t => addColumn(t, afterCol), () => ({ row: 0, column: afterCol + 1 }));
+				applyStructuralEdit(view, container, { row: 0, column: afterCol }, 'insertColumnRight');
 			});
 		};
 
-		const mkAddRowBtn = (afterBodyIdx: number, anchorCell: HTMLElement) => {
+		const mkAddRowBtn = (afterRow: number, anchorCell: HTMLElement) => {
 			mkAddBtn('ar', view.state.phrase('Add row below'), anchorCell, () => {
-				applyStructuralEdit(view, container, { row: afterBodyIdx + 1, column: 0 }, t => addRow(t, afterBodyIdx), () => ({ row: afterBodyIdx + 2, column: 0 }));
+				applyStructuralEdit(view, container, { row: afterRow, column: 0 }, 'insertRowBelow');
 			});
 		};
 
@@ -168,7 +168,7 @@ class TableWidget extends WidgetType {
 			// "+" on right edge of every header cell → add column
 			if (!this.readOnly) mkAddColBtn(c, cell);
 			// "+" on bottom edge of first header cell → add row below header
-			if (!this.readOnly && c === 0) mkAddRowBtn(-1, cell);
+			if (!this.readOnly && c === 0) mkAddRowBtn(0, cell);
 			headerTr.appendChild(cell);
 		}
 		thead.appendChild(headerTr);
@@ -181,7 +181,7 @@ class TableWidget extends WidgetType {
 			for (let c = 0; c < numCols; c++) {
 				const cell = mkCell(table.body[r].cells[c].content, r + 1, c, false);
 				// "+" on bottom edge of first column cell → add row
-				if (!this.readOnly && c === 0) mkAddRowBtn(r, cell);
+				if (!this.readOnly && c === 0) mkAddRowBtn(r + 1, cell);
 				tr.appendChild(cell);
 			}
 			tbody.appendChild(tr);

@@ -152,7 +152,7 @@ export const resolveTableSource = (text: string, offset: number) => {
 	return delimiter ? { from: offset, to: offset + text.length, text, rows, columnCount, delimiter } : null;
 };
 
-export const clampCellTarget = (table: Table, row: number, column: number) => ({
+const clampCellTarget = (table: Table, row: number, column: number) => ({
 	row: Math.max(0, Math.min(row, table.body.length)),
 	column: Math.max(0, Math.min(column, table.header.cells.length - 1)),
 });
@@ -387,11 +387,6 @@ export const addRow = (table: Table, afterIndex: number): Table => {
 	return { ...table, body: newBody };
 };
 
-export const appendRowToSource = (source: TableSource) => {
-	const parsed = tableFromSource(source);
-	return addRow(parsed, parsed.body.length - 1);
-};
-
 // Insert a new empty column after the given index.
 // Use afterIndex = -1 to insert at the beginning.
 export const addColumn = (table: Table, afterIndex: number): Table => {
@@ -477,6 +472,56 @@ export const swapColumns = (table: Table, indexA: number, indexB: number): Table
 	const newBody = table.body.map(row => ({ cells: swapInRow(row.cells) }));
 
 	return { header: newHeader, alignments: newAlignments, body: newBody };
+};
+
+export type TableAction =
+	| 'insertRowAbove' | 'insertRowBelow' | 'insertColumnLeft' | 'insertColumnRight'
+	| 'moveRowUp' | 'moveRowDown' | 'moveColumnLeft' | 'moveColumnRight'
+	| 'deleteRow' | 'deleteColumn';
+
+interface TableEdit {
+	text: string;
+	inserted?: boolean;
+	target: CellLocation | null;
+}
+
+// Locations include the header at row zero. The row helpers index only the body.
+// A null edit is inapplicable. Empty replacement text removes the entire table.
+export const editTable = (source: TableSource, { row, column }: CellLocation, action: TableAction): TableEdit | null => {
+	const table = tableFromSource(source);
+	const bodyRow = row - 1;
+	switch (action) {
+	case 'insertRowAbove':
+	case 'insertRowBelow': {
+		const nextRow = action === 'insertRowAbove' ? row : row + 1;
+		if (nextRow === 0) return null;
+		return { text: serializeTable(addRow(table, nextRow - 2)), inserted: true, target: { row: nextRow, column } };
+	}
+	case 'insertColumnLeft':
+	case 'insertColumnRight': {
+		const nextColumn = action === 'insertColumnLeft' ? column : column + 1;
+		return { text: serializeTable(addColumn(table, nextColumn - 1)), inserted: true, target: { row, column: nextColumn } };
+	}
+	case 'moveRowUp':
+	case 'moveRowDown': {
+		const delta = action === 'moveRowUp' ? -1 : 1;
+		const next = swapRows(table, bodyRow, bodyRow + delta);
+		return next && { text: serializeTable(next), target: { row: row + delta, column } };
+	}
+	case 'moveColumnLeft':
+	case 'moveColumnRight': {
+		const nextColumn = column + (action === 'moveColumnLeft' ? -1 : 1);
+		const next = swapColumns(table, column, nextColumn);
+		return next && { text: serializeTable(next), target: { row, column: nextColumn } };
+	}
+	case 'deleteRow':
+	case 'deleteColumn': {
+		const deletingRow = action === 'deleteRow';
+		if (deletingRow ? row === 0 : table.header.cells.length === 1) return { text: '', target: null };
+		const next = deletingRow ? deleteRow(table, bodyRow) : deleteColumn(table, column);
+		return next && { text: serializeTable(next), target: clampCellTarget(next, row, column) };
+	}
+	}
 };
 
 // ---------------------------------------------------------------------------
