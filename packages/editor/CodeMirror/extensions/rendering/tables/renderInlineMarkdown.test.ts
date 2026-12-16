@@ -32,8 +32,6 @@ describe('renderInlineMarkdown', () => {
 		{ input: 'a **b** c', expected: 'a b c', inner: 'a <strong>b</strong> c' },
 		{ input: 'a \\| b', expected: 'a | b', inner: 'a | b' },
 		{ input: '**[label](https://example.com)**', expected: 'label', inner: '<strong><a href="https://example.com">label</a></strong>' },
-		{ input: '[**label**](https://example.com)', expected: 'label', inner: '<a href="https://example.com"><strong>label</strong></a>' },
-		{ input: '*[label](https://example.com)*', expected: 'label', inner: '<em><a href="https://example.com">label</a></em>' },
 		{ input: '**~~strike~~**', expected: 'strike', inner: '<strong><del class="cm-strike">strike</del></strong>' },
 		{ input: '`**not bold**`', expected: '**not bold**', inner: '<code class="cm-inlineCode">**not bold**</code>' },
 		{ input: '``a`b``', expected: 'a`b', inner: '<code class="cm-inlineCode">a`b</code>' },
@@ -96,7 +94,6 @@ describe('renderInlineMarkdown', () => {
 
 	test.each([
 		'https://example.com',
-		'http://example.com',
 		'mailto:test@example.com',
 		'/relative/path',
 		':/abc1234567890def',

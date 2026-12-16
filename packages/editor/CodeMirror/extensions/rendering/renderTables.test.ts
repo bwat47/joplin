@@ -1,15 +1,19 @@
 import { cellElement, cellTextElement, clickElement, createEditor } from '../../testing/tableTestUtils';
 import { cleanupEditors } from '../../testing/createTestEditor';
+import { getActiveCell } from '../../tables/activeCellState';
 
 describe('renderTables', () => {
 	afterEach(cleanupEditors);
 
-	test('table editing controls should be hidden when read-only', async () => {
+	test('table editing controls should be hidden and cells should not open when read-only', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| C | D |', { readOnly: true });
 		expect(editor.dom.querySelector('.cm-tw-ac-wrap, .cm-tw-ar-wrap')).toBeNull();
 
 		cellElement(editor, 0, 0).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
+
+		await clickElement(cellElement(editor, 1, 0));
+		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
 	test('ctrl/cmd-clicking a rendered cell link should open it', async () => {

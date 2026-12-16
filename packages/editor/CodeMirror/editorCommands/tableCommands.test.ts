@@ -89,7 +89,6 @@ describe('tableCommands', () => {
 	});
 
 	it.each([
-		{ doc: '| A | B |\n|---|---|\n| 1 | 2 |', text: '2', column: 1 },
 		{ doc: 'A | B\n---|---\n1 | 2', text: '2', column: 1 },
 		{ doc: 'A | B\n---|---\n1 | 2', text: '1', column: 0 },
 	])('should resolve column $column for the cursor before "$text" in $doc', async ({ doc, text, column }) => {

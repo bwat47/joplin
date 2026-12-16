@@ -301,30 +301,6 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 	});
 
-	test('tab from the last cell should add a row, and typing should land in its first cell', async () => {
-		const editor = await createEditor(simpleTable);
-		const nested = await openCellByClick(editor, 1, 1);
-		await pressKey(nested, 'Tab');
-
-		const next = cellEditor(editor)!;
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
-		expect(next).not.toBe(nested);
-		type(next, 'new');
-		expect(editor.state.doc.line(4).text).toBe('| new |     |');
-	});
-
-	test('enter moves down in the same column and adds a row on the last row', async () => {
-		const editor = await createEditor(simpleTable);
-		const header = await openCellByClick(editor, 0, 1);
-		await pressKey(header, 'Enter');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-
-		await pressKey(cellEditor(editor)!, 'Enter');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
-		type(cellEditor(editor)!, 'z');
-		expect(editor.state.doc.line(4).text).toBe('|     | z   |');
-	});
-
 	test('left and right arrow keys switch cells at boundaries and exit at table edges', async () => {
 		const editor = await createEditor('before\n\n| a | b |\n|---|---|\n| xy | z |\n\nafter');
 		const first = await openCellByClick(editor, 0, 0);
@@ -563,11 +539,12 @@ describe('cellEditor', () => {
 	});
 
 	test.each([
-		{ key: 'Enter', row: 7, column: 1, line: '|     | new |' },
-		{ key: 'Tab', row: 4, column: 1, line: '|     | new |' },
-	])('repeated $key keeps focus in the destination cell for immediate typing', async ({ key, row, column, line }) => {
+		// Enter starts in the header to cover moving into the body without adding a row.
+		{ key: 'Enter', start: 0, row: 6, column: 1, line: '|     | new |' },
+		{ key: 'Tab', start: 1, row: 4, column: 1, line: '|     | new |' },
+	])('repeated $key moves through and appends rows, keeping focus for immediate typing', async ({ key, start, row, column, line }) => {
 		const editor = await createEditor(simpleTable);
-		await openCellByClick(editor, 1, 1);
+		await openCellByClick(editor, start, 1);
 		for (let i = 0; i < 6; i++) {
 			expect(cellEditor(editor)!.hasFocus).toBe(true);
 			await pressKey(cellEditor(editor)!, key, { repeat: i > 0 });
@@ -640,12 +617,6 @@ describe('cellEditor', () => {
 		expect(nested.state.doc.toString()).toBe('xy[](https://x)');
 		expect(nested.state.selection.main.head).toBe(3);
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + 3);
-	});
-
-	test('cells should not open in a read-only editor', async () => {
-		const editor = await createEditor(simpleTable, { readOnly: true });
-		await openCellByClick(editor, 1, 0);
-		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
 	test('should trigger the root link editor on Mod-k when modifiers are handled by CodeMirror', async () => {
