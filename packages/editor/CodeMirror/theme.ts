@@ -262,11 +262,7 @@ const createTheme = (theme: EditorTheme, plainText = false): Extension[] => {
 };
 
 // Shared with the table cell editor, which highlights Markdown without the rest of the theme.
-export const createHighlighting = (theme: EditorTheme | undefined) => {
-	if (!theme) {
-		return [];
-	}
-
+export const createHighlighting = (theme: EditorTheme) => {
 	const isDarkTheme = theme.appearance === 'dark';
 	const highlightingStyle = HighlightStyle.define([
 		{
