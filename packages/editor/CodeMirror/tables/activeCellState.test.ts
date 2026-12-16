@@ -1,4 +1,4 @@
-import { Compartment, EditorSelection, EditorState, Transaction, TransactionSpec } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, TransactionSpec } from '@codemirror/state';
 import { history, redo, undo } from '@codemirror/commands';
 import { activeCellField, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
 import { readTableSource } from './tableSource';
@@ -33,7 +33,7 @@ const cellText = (state: EditorState) => {
 
 const runCommand = (state: EditorState, command: typeof undo) => {
 	let result = state;
-	command({ state, dispatch: (tr: Transaction) => { result = tr.state; } });
+	command({ state, dispatch: tr => { result = tr.state; } });
 	return result;
 };
 

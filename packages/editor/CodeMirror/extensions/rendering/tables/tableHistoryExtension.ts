@@ -1,5 +1,5 @@
 import { invertedEffects } from '@codemirror/commands';
-import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from '../../../tables/activeCellState';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
@@ -63,7 +63,7 @@ export const historySelection = StateEffect.define<EditorSelection>();
 
 // History skips transaction filters. An extender can still supply the scroll
 // target before layout. The view synchronizes the selection after the update.
-const restoreHistory = EditorState.transactionExtender.of((tr: Transaction) => {
+const restoreHistory = EditorState.transactionExtender.of(tr => {
 	if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return null;
 	// Grouped edits replay in reverse order. Only the last endpoint survives.
 	const effect = [...tr.effects].reverse().find(effect => effect.is(restoreCell));

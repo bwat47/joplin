@@ -13,6 +13,7 @@ import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import { cellEditor, cellElement, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors, trackEditor } from '../../../testing/createTestEditor';
+import { TextRange } from '../../../utils/markdown/tableUtils';
 
 const searchFor = (editor: EditorView, search: string, replace?: string) => {
 	openSearchPanel(editor);
@@ -216,7 +217,7 @@ describe('tableSearchExtension', () => {
 	});
 
 	test.each([false, true])('closing the search panel scrolls the revealed table match into view (readOnly=%s)', async readOnly => {
-		const scrolled: { from: number; to: number }[] = [];
+		const scrolled: TextRange[] = [];
 		const editor = await createEditor('| A | B |\n|---|---|\n| apple | pear |', {
 			readOnly,
 			extensions: [EditorView.scrollHandler.of((_view, range) => {

@@ -482,15 +482,9 @@ export type TableAction =
 	| 'moveRowUp' | 'moveRowDown' | 'moveColumnLeft' | 'moveColumnRight'
 	| 'deleteRow' | 'deleteColumn';
 
-interface TableEdit {
-	text: string;
-	opensCell?: boolean;
-	target: CellLocation | null;
-}
-
 // Locations include the header at row zero. The row helpers index only the body.
 // A null edit is inapplicable. Empty replacement text removes the entire table.
-export const editTable = (source: TableSource, { row, column }: CellLocation, action: TableAction): TableEdit | null => {
+export const editTable = (source: TableSource, { row, column }: CellLocation, action: TableAction) => {
 	const table = tableFromSource(source);
 	const bodyRow = row - 1;
 	switch (action) {
@@ -520,9 +514,9 @@ export const editTable = (source: TableSource, { row, column }: CellLocation, ac
 	case 'deleteRow':
 	case 'deleteColumn': {
 		const deletingRow = action === 'deleteRow';
-		if (deletingRow ? row === 0 : table.header.cells.length === 1) return { text: '', target: null };
+		if (deletingRow ? row === 0 : table.header.cells.length === 1) return { text: '', opensCell: false, target: null };
 		const next = deletingRow ? deleteRow(table, bodyRow) : deleteColumn(table, column);
-		return next && { text: serializeTable(next), target: clampCellTarget(next, row, column) };
+		return next && { text: serializeTable(next), opensCell: false, target: clampCellTarget(next, row, column) };
 	}
 	}
 };

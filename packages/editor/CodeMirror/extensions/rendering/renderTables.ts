@@ -202,6 +202,9 @@ class TableWidget extends WidgetType {
 		container.addEventListener('mousemove', (e) => {
 			container.classList.toggle('cm-tw-mod-link', !!findModifiedLink(e));
 		});
+		container.addEventListener('mouseleave', () => {
+			container.classList.remove('cm-tw-mod-link');
+		});
 
 		return container;
 	}

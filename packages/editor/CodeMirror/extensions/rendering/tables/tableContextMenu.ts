@@ -22,6 +22,11 @@ interface OpenMenu {
 	close: ()=> void;
 }
 
+interface MenuEntry {
+	item: MenuItem;
+	element: HTMLElement;
+}
+
 const clearHighlight = (container: HTMLElement) => {
 	for (const el of container.querySelectorAll(`.${highlightClass}`)) {
 		el.classList.remove(highlightClass);
@@ -136,7 +141,7 @@ class TableContextMenu {
 		menu.style.left = `${event.clientX}px`;
 		menu.style.top = `${event.clientY}px`;
 
-		const entries: { item: MenuItem; element: HTMLElement }[] = [];
+		const entries: MenuEntry[] = [];
 		// Mouse hover and arrow keys share one active item.
 		let activeIndex = -1;
 		const setActive = (index: number) => {
