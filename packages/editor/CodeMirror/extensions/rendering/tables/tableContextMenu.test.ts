@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from '../../../tables/activeCellState';
+import { closeCell } from '../../../tables/tableEditing';
 import { cleanupEditors } from '../../../testing/createTestEditor';
 import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
@@ -35,12 +36,14 @@ describe('tableContextMenu', () => {
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 	});
 
-	test('moving and deleting columns without an active cell leaves the editor closed', async () => {
+	test('moving a column opens the moved cell and deleting without an active cell leaves the editor closed', async () => {
 		const editor = await createEditor(simpleTable);
 		await clickContextMenuItem(editor, 1, 1, 'Move column left');
 		expect(editor.state.doc.line(3).text).toBe('| y   | x   |');
-		expect(getActiveCell(editor.state)).toBeNull();
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 
+		closeCell(editor);
 		await clickContextMenuItem(editor, 1, 1, 'Delete column');
 		expect(editor.state.doc.line(3).text).toBe('| y   |');
 		expect(getActiveCell(editor.state)).toBeNull();

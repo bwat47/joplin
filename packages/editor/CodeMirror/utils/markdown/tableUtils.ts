@@ -484,7 +484,7 @@ export type TableAction =
 
 interface TableEdit {
 	text: string;
-	inserted?: boolean;
+	opensCell?: boolean;
 	target: CellLocation | null;
 }
 
@@ -498,24 +498,24 @@ export const editTable = (source: TableSource, { row, column }: CellLocation, ac
 	case 'insertRowBelow': {
 		const nextRow = action === 'insertRowAbove' ? row : row + 1;
 		if (nextRow === 0) return null;
-		return { text: serializeTable(addRow(table, nextRow - 2)), inserted: true, target: { row: nextRow, column } };
+		return { text: serializeTable(addRow(table, nextRow - 2)), opensCell: true, target: { row: nextRow, column } };
 	}
 	case 'insertColumnLeft':
 	case 'insertColumnRight': {
 		const nextColumn = action === 'insertColumnLeft' ? column : column + 1;
-		return { text: serializeTable(addColumn(table, nextColumn - 1)), inserted: true, target: { row, column: nextColumn } };
+		return { text: serializeTable(addColumn(table, nextColumn - 1)), opensCell: true, target: { row, column: nextColumn } };
 	}
 	case 'moveRowUp':
 	case 'moveRowDown': {
 		const delta = action === 'moveRowUp' ? -1 : 1;
 		const next = swapRows(table, bodyRow, bodyRow + delta);
-		return next && { text: serializeTable(next), target: { row: row + delta, column } };
+		return next && { text: serializeTable(next), opensCell: true, target: { row: row + delta, column } };
 	}
 	case 'moveColumnLeft':
 	case 'moveColumnRight': {
 		const nextColumn = column + (action === 'moveColumnLeft' ? -1 : 1);
 		const next = swapColumns(table, column, nextColumn);
-		return next && { text: serializeTable(next), target: { row, column: nextColumn } };
+		return next && { text: serializeTable(next), opensCell: true, target: { row, column: nextColumn } };
 	}
 	case 'deleteRow':
 	case 'deleteColumn': {

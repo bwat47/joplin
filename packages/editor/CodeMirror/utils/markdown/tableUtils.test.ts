@@ -29,15 +29,15 @@ describe('tableUtils', () => {
 
 	const header = '| a   | b   |\n| --- | --- |';
 	test.each<{ action: TableAction; cell: CellLocation; expected: ReturnType<typeof editTable> }>([
-		{ action: 'insertRowAbove', cell: { row: 1, column: 1 }, expected: { text: `${header}\n|     |     |\n| x   | y   |\n| z   | w   |`, inserted: true, target: { row: 1, column: 1 } } },
+		{ action: 'insertRowAbove', cell: { row: 1, column: 1 }, expected: { text: `${header}\n|     |     |\n| x   | y   |\n| z   | w   |`, opensCell: true, target: { row: 1, column: 1 } } },
 		{ action: 'insertRowAbove', cell: { row: 0, column: 0 }, expected: null },
-		{ action: 'insertRowBelow', cell: { row: 2, column: 0 }, expected: { text: `${header}\n| x   | y   |\n| z   | w   |\n|     |     |`, inserted: true, target: { row: 3, column: 0 } } },
-		{ action: 'insertColumnLeft', cell: { row: 1, column: 0 }, expected: { text: '|     | a   | b   |\n| --- | --- | --- |\n|     | x   | y   |\n|     | z   | w   |', inserted: true, target: { row: 1, column: 0 } } },
-		{ action: 'insertColumnRight', cell: { row: 1, column: 1 }, expected: { text: '| a   | b   |     |\n| --- | --- | --- |\n| x   | y   |     |\n| z   | w   |     |', inserted: true, target: { row: 1, column: 2 } } },
-		{ action: 'moveRowUp', cell: { row: 2, column: 0 }, expected: { text: `${header}\n| z   | w   |\n| x   | y   |`, target: { row: 1, column: 0 } } },
+		{ action: 'insertRowBelow', cell: { row: 2, column: 0 }, expected: { text: `${header}\n| x   | y   |\n| z   | w   |\n|     |     |`, opensCell: true, target: { row: 3, column: 0 } } },
+		{ action: 'insertColumnLeft', cell: { row: 1, column: 0 }, expected: { text: '|     | a   | b   |\n| --- | --- | --- |\n|     | x   | y   |\n|     | z   | w   |', opensCell: true, target: { row: 1, column: 0 } } },
+		{ action: 'insertColumnRight', cell: { row: 1, column: 1 }, expected: { text: '| a   | b   |     |\n| --- | --- | --- |\n| x   | y   |     |\n| z   | w   |     |', opensCell: true, target: { row: 1, column: 2 } } },
+		{ action: 'moveRowUp', cell: { row: 2, column: 0 }, expected: { text: `${header}\n| z   | w   |\n| x   | y   |`, opensCell: true, target: { row: 1, column: 0 } } },
 		{ action: 'moveRowUp', cell: { row: 1, column: 0 }, expected: null },
 		{ action: 'moveRowDown', cell: { row: 2, column: 0 }, expected: null },
-		{ action: 'moveColumnLeft', cell: { row: 1, column: 1 }, expected: { text: '| b   | a   |\n| --- | --- |\n| y   | x   |\n| w   | z   |', target: { row: 1, column: 0 } } },
+		{ action: 'moveColumnLeft', cell: { row: 1, column: 1 }, expected: { text: '| b   | a   |\n| --- | --- |\n| y   | x   |\n| w   | z   |', opensCell: true, target: { row: 1, column: 0 } } },
 		{ action: 'moveColumnRight', cell: { row: 1, column: 1 }, expected: null },
 		{ action: 'deleteRow', cell: { row: 2, column: 1 }, expected: { text: `${header}\n| x   | y   |`, target: { row: 1, column: 1 } } },
 		{ action: 'deleteRow', cell: { row: 0, column: 0 }, expected: { text: '', target: null } },

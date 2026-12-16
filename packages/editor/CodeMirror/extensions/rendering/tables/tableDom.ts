@@ -48,8 +48,8 @@ export const applyStructuralEdit = (view: EditorView, container: HTMLElement, or
 	const edit = editTable(source, origin, action);
 	if (!edit) return;
 	if (edit.text) restoreScrollAfterRebuild(view, container, source.from);
-	// Insertions open the new cell. Moves and deletions only follow an active editor.
-	const target = edit.inserted || getActiveCell(view.state) ? edit.target : null;
+	// Insertions and moves open the target cell. Deletions only follow an active editor.
+	const target = edit.opensCell || getActiveCell(view.state) ? edit.target : null;
 	replaceTable(view, source, { text: edit.text, target, origin, openTarget: true });
 };
 
