@@ -54,6 +54,7 @@ describe('renderInlineMarkdown', () => {
 		['<strike>**old** <sup>2</sup></strike>', '<strike><strong>old</strong> <sup>2</sup></strike>'],
 		['*<sub>a<sub>b</sub>c</sub>*', '<em><sub>a<sub>b</sub>c</sub></em>'],
 		['<sup>a<br>b\\|c</sup>', '<sup>a<br>b|c</sup>'],
+		['<sup><sub>x</sup></sub>', '<sup><span class="cm-htmlTag">&lt;sub&gt;</span>x</sup><span class="cm-htmlTag">&lt;/sub&gt;</span>'],
 	])('renders supported inline HTML in %s', (source, expected) => {
 		expect(render(source).innerHTML).toBe(expected);
 	});
@@ -63,7 +64,7 @@ describe('renderInlineMarkdown', () => {
 		expect(div.innerHTML).toBe('<span style="color: red;"><strong>red</strong></span><sup>2</sup>');
 	});
 
-	test.each(['<sup>x', '<sub></sub>', '<strike> </strike>', '<sup />', '<sup>x</sub>', '<sup><sub>x</sup></sub>'])(
+	test.each(['<sup>x', '<sub></sub>', '<strike> </strike>', '<sup />', '<sup>x</sub>'])(
 		'keeps incomplete or empty HTML visible in %s', source => {
 			const div = render(source, EditorState.create({ extensions: syntaxHighlighting(classHighlighter) }));
 			expect(div.textContent).toBe(source);

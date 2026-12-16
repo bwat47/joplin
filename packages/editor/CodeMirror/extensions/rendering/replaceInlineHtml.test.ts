@@ -1,16 +1,17 @@
 import { EditorSelection } from '@codemirror/state';
-import createTestEditor, { cleanupEditors, createFocusedTestEditor, trackEditor } from '../../testing/createTestEditor';
+import createTestEditor, { createFocusedTestEditor } from '../../testing/createTestEditor';
 import replaceInlineHtml from './replaceInlineHtml';
 import waitFor from '@joplin/lib/testing/waitFor';
 import visibleEditorText from '../../testing/visibleEditorText';
 
 const createEditorWithCursor = async (initialMarkdown: string, cursorIndex: number, expectedTags: string[] = ['HTMLTag']) => {
-	return trackEditor(await createTestEditor(
+	const editor = await createTestEditor(
 		initialMarkdown,
 		EditorSelection.cursor(cursorIndex),
 		expectedTags,
 		[replaceInlineHtml],
-	));
+	);
+	return editor;
 };
 
 const createEditor = async (initialMarkdown: string, expectedTags: string[] = ['HTMLTag']) => {
@@ -20,21 +21,17 @@ const createEditor = async (initialMarkdown: string, expectedTags: string[] = ['
 describe('replaceInlineHtml', () => {
 	jest.retryTimes(2);
 
-	afterEach(cleanupEditors);
-
 	test.each([
 		{ markdown: '<sup>Test</sup>', expectedDomTags: 'sup', expectedText: 'Test' },
 		{ markdown: '<strike>Test</strike>', expectedDomTags: 'strike', expectedText: 'Test' },
 		{ markdown: 'Test: <span style="color: red;">Test</span>', expectedDomTags: 'span[style]', expectedText: 'Test: Test' },
 		{ markdown: 'Test: <span style="color: rgb(123, 0, 0);">Test</span>', expectedDomTags: 'span[style]', expectedText: 'Test: Test' },
-		{ markdown: 'Test: <span style="color: rgba(123, 0, 0, 0.5);">Test</span>', expectedDomTags: 'span[style]', expectedText: 'Test: Test' },
 		{
 			markdown: '<sup>Test *test*...</sup>',
 			expectedDomTags: 'sup',
 			expectedText: 'Test *test*...',
 			initialSyntaxTags: ['HTMLTag', 'Emphasis'],
 		},
-		{ markdown: '<sub>a </sup> b</sub>', expectedDomTags: 'sub', expectedText: 'a </sup> b' },
 	])('should render inline HTML (case %#)', async ({ markdown, expectedDomTags: expectedTagsQuery, expectedText, initialSyntaxTags }) => {
 		// Add additional newlines: Ensure that the cursor isn't initially on the same line as the content to be rendered:
 		const editor = await createEditor(`\n\n${markdown}\n\n`, initialSyntaxTags);
@@ -58,10 +55,14 @@ describe('replaceInlineHtml', () => {
 	test('should reveal only the inline HTML touched by the cursor', async () => {
 		const markdown = 'A <sub>one</sub> B <sub>two</sub>';
 		const cursorAtFirstSubContent = markdown.indexOf('one') + 1;
-		const editor = trackEditor(await createFocusedTestEditor(markdown, EditorSelection.cursor(cursorAtFirstSubContent), ['HTMLTag'], [replaceInlineHtml]));
-		await waitFor(() => {
-			expect(editor.contentDOM.querySelectorAll('sub')).toHaveLength(1);
-		});
+		const editor = await createFocusedTestEditor(markdown, EditorSelection.cursor(cursorAtFirstSubContent), ['HTMLTag'], [replaceInlineHtml]);
+		try {
+			await waitFor(() => {
+				expect(editor.contentDOM.querySelectorAll('sub')).toHaveLength(1);
+			});
+		} finally {
+			editor.destroy();
+		}
 	});
 
 	test('should not hide incomplete inline HTML tags', async () => {

@@ -191,19 +191,22 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 	// Lezer leaves plain text in the gaps between syntax nodes.
 	const renderChildren = (target: HTMLElement, node: SyntaxNode, from: number, to: number) => {
 		let pos = from;
+		// Tags are paired per tag name, so crossing pairs are possible. Only the outer one can become an element.
+		const openContentEnds: number[] = [];
 		for (let child = node.firstChild; child && child.from < to; child = child.nextSibling) {
 			if (child.from < from) continue;
 			appendText(target, pos, child.from);
 			const pair = inlineHtml(child, source);
-			if (pair && pair.from >= from && pair.to <= to) {
-				if (child.from === pair.from) {
-					const element = doc.createElement(pair.tagName);
-					if (pair.color) element.style.color = pair.color;
-					sourceRanges.set(element, { from: pair.from, to: pair.to });
-					target = target.appendChild(element);
-				} else {
-					target = target.parentElement!;
-				}
+			const limit = openContentEnds.length ? openContentEnds[openContentEnds.length - 1] : to;
+			if (pair && child.from === pair.from && pair.from >= from && pair.to <= limit) {
+				const element = doc.createElement(pair.tagName);
+				if (pair.color) element.style.color = pair.color;
+				sourceRanges.set(element, { from: pair.from, to: pair.to });
+				target = target.appendChild(element);
+				openContentEnds.push(pair.contentTo);
+			} else if (pair && openContentEnds.length && child.from === openContentEnds[openContentEnds.length - 1]) {
+				openContentEnds.pop();
+				target = target.parentElement!;
 			} else {
 				render(target, child);
 			}

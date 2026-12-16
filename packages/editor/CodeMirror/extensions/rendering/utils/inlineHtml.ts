@@ -1,72 +1,124 @@
 import { SyntaxNodeRef } from '@lezer/common';
-import htmlNodeInfo, { HtmlSource } from '../../../utils/htmlNodeInfo';
+import htmlNodeInfo, { HtmlNodeInfo, HtmlSource } from '../../../utils/htmlNodeInfo';
 
-type TagName = 'sub' | 'sup' | 'strike' | 'span';
+export const supportedInlineHtmlTags = ['sub', 'sup', 'strike', 'span'] as const;
+export type InlineHtmlTagName = typeof supportedInlineHtmlTags[number];
 
-interface OpenTag {
-	tagName: TagName;
-	from: number;
-	to: number;
-	color: string | undefined;
-}
-
-interface InlineHtml {
-	tagName: TagName;
-	color: string | undefined;
-	from: number;
-	to: number;
-	contentFrom: number;
-	contentTo: number;
-}
-
-// Only a foreground color can be carried over from user-supplied attributes.
-const spanColor = (style: string) => {
-	return style.match(/(?:^|;)\s*color:\s*(#?[a-z0-9]+|rgba?\([0-9., ]+\))\s*(?:;|$)/i)?.[1];
+const isMatchingTag = (tagName: string, info: HtmlNodeInfo) => {
+	return info.tagName()?.toLowerCase() === tagName;
+};
+export const isMatchingOpeningTag = (tagName: string, info: HtmlNodeInfo) => {
+	return isMatchingTag(tagName, info) && info.opening;
+};
+const isMatchingClosingTag = (tagName: string, info: HtmlNodeInfo) => {
+	return isMatchingTag(tagName, info) && info.closing;
 };
 
-// Markdown parses opening and closing tags as siblings. Pair each sibling list
-// once, including misses, since both decorations query each end of a pair.
-const matches = new WeakMap<HtmlSource, Map<number, InlineHtml | null>>();
-const inlineHtml = (node: SyntaxNodeRef, source: HtmlSource) => {
-	if (node.name !== 'HTMLTag') return null;
-	let pairs = matches.get(source);
-	if (!pairs) {
-		pairs = new Map();
-		matches.set(source, pairs);
+export const findClosingTag = (tagName: string, openingTag: SyntaxNodeRef, source: HtmlSource) => {
+	const openingTagInfo = htmlNodeInfo(openingTag, source);
+	// Self-closing?
+	if (openingTagInfo.closing) {
+		return openingTag;
 	}
-	const cached = pairs.get(node.from);
-	if (cached !== undefined) return cached;
 
-	const stack: OpenTag[] = [];
-	for (let tag = node.node.parent?.firstChild; tag; tag = tag.nextSibling) {
-		if (tag.name !== 'HTMLTag') continue;
-		pairs.set(tag.from, null);
-		const info = htmlNodeInfo(tag, source);
-		if (!info) continue;
-		const tagName = info.tagName()?.toLowerCase();
-		if (tagName !== 'sub' && tagName !== 'sup' && tagName !== 'strike' && tagName !== 'span') continue;
-		if (info.opening) {
-			if (info.closing || source.sliceDoc(tag.to - 2, tag.to) === '/>') continue;
-			const color = tagName === 'span' ? spanColor(info.getAttr('style') ?? '') : undefined;
-			stack.push({ tagName, from: tag.from, to: tag.to, color });
-		} else if (info.closing) {
-			const top = stack[stack.length - 1];
-			if (!top) continue;
-			if (top.tagName !== tagName) {
-				// Crossing tags invalidate the mismatched frames; a stray closing tag with no opener is ignored.
-				let matchIndex = stack.length - 1;
-				while (matchIndex >= 0 && stack[matchIndex].tagName !== tagName) matchIndex--;
-				if (matchIndex >= 0) stack.length = matchIndex;
-				continue;
-			}
-			const open = stack.pop()!;
-			if (!source.sliceDoc(open.to, tag.from).trim()) continue;
-			const pair = { tagName: open.tagName, color: open.color, from: open.from, to: tag.to, contentFrom: open.to, contentTo: tag.from };
-			pairs.set(open.from, pair);
-			pairs.set(tag.from, pair);
+	let cursor = openingTag.node.nextSibling;
+	let nestedTagCounter = 1;
+
+	// Find the matching closing tag
+	for (; !!cursor && nestedTagCounter > 0; cursor = cursor.nextSibling) {
+		const info = htmlNodeInfo(cursor, source);
+		if (info && isMatchingOpeningTag(tagName, info)) {
+			nestedTagCounter ++;
+		} else if (info && isMatchingClosingTag(tagName, info)) {
+			nestedTagCounter --;
+		}
+
+		if (nestedTagCounter === 0) {
+			break;
 		}
 	}
-	return pairs.get(node.from) ?? null;
+
+	return cursor;
+};
+
+export const findOpeningTag = (tagName: string, closingTag: SyntaxNodeRef, source: HtmlSource) => {
+	const closingTagInfo = htmlNodeInfo(closingTag, source);
+	// Self-closing?
+	if (closingTagInfo.opening) {
+		return closingTag;
+	}
+
+	let cursor = closingTag.node.prevSibling;
+	let nestedTagCounter = 1;
+
+	// Find the matching opening tag
+	for (; !!cursor && nestedTagCounter > 0; cursor = cursor.prevSibling) {
+		const info = htmlNodeInfo(cursor, source);
+		if (info && isMatchingClosingTag(tagName, info)) {
+			nestedTagCounter ++;
+		} else if (info && isMatchingOpeningTag(tagName, info)) {
+			nestedTagCounter --;
+		}
+
+		if (nestedTagCounter === 0) {
+			break;
+		}
+	}
+
+	return cursor;
+};
+
+export const getMatchingTagRange = (tagName: string, node: SyntaxNodeRef, source: HtmlSource): [number, number] | null => {
+	const info = htmlNodeInfo(node, source);
+	if (!info || !isMatchingTag(tagName, info)) return null;
+
+	if (info.opening && info.closing) {
+		return null;
+	}
+
+	if (info.opening) {
+		const closingTag = findClosingTag(tagName, node, source);
+		if (!closingTag) return null;
+		const content = source.sliceDoc(node.to, closingTag.from);
+		if (!content.trim()) return null;
+		return [node.from, closingTag.to];
+	}
+
+	if (info.closing) {
+		const openingTag = findOpeningTag(tagName, node, source);
+		if (!openingTag) return null;
+		const content = source.sliceDoc(openingTag.to, node.from);
+		if (!content.trim()) return null;
+		return [openingTag.from, node.to];
+	}
+
+	return null;
+};
+
+export const spanColor = (info: HtmlNodeInfo) => {
+	const styles = info.getAttr('style') ?? '';
+	const colorMatch = styles.match(/color:\s*(#?[a-z0-9A-Z]+|rgba?\([0-9, ]+\))(;|$)/);
+	return colorMatch?.[1];
+};
+
+// Resolves a supported opening or closing tag to its matched pair, for renderers that don't use the decoration extensions.
+const inlineHtml = (node: SyntaxNodeRef, source: HtmlSource) => {
+	if (node.name !== 'HTMLTag') return null;
+	const info = htmlNodeInfo(node, source);
+	const tagName = info?.tagName()?.toLowerCase();
+	if (!supportedInlineHtmlTags.some(name => name === tagName)) return null;
+
+	if (!getMatchingTagRange(tagName, node, source)) return null;
+	const openingTag = info.opening ? node : findOpeningTag(tagName, node, source);
+	const closingTag = info.opening ? findClosingTag(tagName, node, source) : node;
+	return {
+		tagName: tagName as InlineHtmlTagName,
+		color: tagName === 'span' ? spanColor(htmlNodeInfo(openingTag, source)) : undefined,
+		from: openingTag.from,
+		to: closingTag.to,
+		contentFrom: openingTag.to,
+		contentTo: closingTag.from,
+	};
 };
 
 export default inlineHtml;

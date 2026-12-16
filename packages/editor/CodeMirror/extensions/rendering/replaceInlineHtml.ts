@@ -1,36 +1,75 @@
-import { EditorState } from '@codemirror/state';
-import { Decoration } from '@codemirror/view';
-import { SyntaxNodeRef } from '@lezer/common';
-import inlineHtml from './utils/inlineHtml';
-import makeHideReplaceExtension from './utils/makeHideReplaceExtension';
 import makeInlineReplaceExtension from './utils/makeInlineReplaceExtension';
+import { Decoration } from '@codemirror/view';
+import htmlNodeInfo, { HtmlNodeInfo } from '../../utils/htmlNodeInfo';
+import { findClosingTag, getMatchingTagRange, isMatchingOpeningTag, spanColor } from './utils/inlineHtml';
+import { SyntaxNodeRef } from '@lezer/common';
+import { EditorSelection, EditorState } from '@codemirror/state';
+import makeHideReplaceExtension from './utils/makeHideReplaceExtension';
 
-const selectionTouchesTag = (node: SyntaxNodeRef, state: EditorState) => {
-	const pair = inlineHtml(node, state);
-	const selection = state.selection.main;
-	return !!pair && selection.from <= pair.to && selection.to >= pair.from;
+type OnRenderTagContent = (openingTag: HtmlNodeInfo)=> Decoration;
+const createHtmlReplacementExtension = (tagName: string, onRenderContent: OnRenderTagContent) => {
+	const selectionIntersectsRange = (selection: EditorSelection, from: number, to: number) => {
+		const rangeContains = (point: number) => point >= from && point <= to;
+		const selectionContains = (point: number) => point >= selection.main.from && point <= selection.main.to;
+		return rangeContains(selection.main.from) || rangeContains(selection.main.to)
+			|| selectionContains(from) || selectionContains(to);
+	};
+
+	const selectionTouchesTag = (node: SyntaxNodeRef, state: EditorState) => {
+		const range = getMatchingTagRange(tagName, node, state);
+		if (!range) return false;
+		return selectionIntersectsRange(state.selection, range[0], range[1]);
+	};
+
+	const hideTags = makeHideReplaceExtension({
+		getRevealStrategy: (node, state) => {
+			return selectionTouchesTag(node, state);
+		},
+		shouldHide: (node, state) => {
+			return !!getMatchingTagRange(tagName, node, state);
+		},
+		getSelectionOwner: (node, state) => {
+			const range = getMatchingTagRange(tagName, node, state);
+			return range ? { from: range[0], to: range[1] } : null;
+		},
+	});
+
+	const styleContent = makeInlineReplaceExtension({
+		getRevealStrategy: (node, state) => {
+			return selectionTouchesTag(node, state);
+		},
+		createDecoration: (node, state) => {
+			const info = htmlNodeInfo(node, state);
+			if (!info || !isMatchingOpeningTag(tagName, info)) return null;
+			if (!getMatchingTagRange(tagName, node, state)) return null;
+			return onRenderContent(info);
+		},
+		getDecorationRange(node, state) {
+			const closingTag = findClosingTag(tagName, node, state);
+
+			if (closingTag) {
+				return [node.to, closingTag.from];
+			} else {
+				return null;
+			}
+		},
+	});
+
+	return [hideTags, styleContent];
 };
 
-const hideTags = makeHideReplaceExtension({
-	getRevealStrategy: selectionTouchesTag,
-	shouldHide: (node, state) => !!inlineHtml(node, state),
-	getSelectionOwner: inlineHtml,
-});
 
-const styleContent = makeInlineReplaceExtension({
-	getRevealStrategy: selectionTouchesTag,
-	createDecoration: (node, state) => {
-		const pair = inlineHtml(node, state);
-		if (!pair || node.from !== pair.from) return null;
+export default [
+	createHtmlReplacementExtension('sub', () => Decoration.mark({ tagName: 'sub' })),
+	createHtmlReplacementExtension('sup', () => Decoration.mark({ tagName: 'sup' })),
+	createHtmlReplacementExtension('strike', () => Decoration.mark({ tagName: 'strike' })),
+	createHtmlReplacementExtension('span', (info) => {
+		const color = spanColor(info);
+
 		return Decoration.mark({
-			tagName: pair.tagName,
-			attributes: pair.color ? { style: `color: ${pair.color};` } : undefined,
+			attributes: {
+				style: color ? `color: ${color};` : '',
+			},
 		});
-	},
-	getDecorationRange: (node, state) => {
-		const pair = inlineHtml(node, state);
-		return pair ? [pair.contentFrom, pair.contentTo] : null;
-	},
-});
-
-export default [hideTags, styleContent];
+	}),
+].flat();
