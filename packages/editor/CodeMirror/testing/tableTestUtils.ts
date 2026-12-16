@@ -3,7 +3,7 @@ import editorSettingsExtension from '../extensions/editorSettingsExtension';
 import { EditorSelection, EditorState, Extension, SelectionRange } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history } from '@codemirror/commands';
-import createTestEditor from './createTestEditor';
+import createTestEditor, { cleanupEditors, trackEditor } from './createTestEditor';
 import renderTables from '../extensions/rendering/renderTables';
 import { RenderedContentContext } from '../extensions/rendering/types';
 import { EditorSettings } from '../../types';
@@ -21,17 +21,7 @@ interface CreateEditorOptions {
 
 export const simpleTable = '| a | b |\n|---|---|\n| x | y |';
 
-const activeEditors: EditorView[] = [];
-
-export const trackEditor = (editor: EditorView) => {
-	activeEditors.push(editor);
-	return editor;
-};
-
-export const cleanupEditors = () => {
-	while (activeEditors.length) activeEditors.pop()!.destroy();
-	document.body.innerHTML = '';
-};
+export { trackEditor, cleanupEditors };
 
 export const createEditor = async (
 	markdown: string,

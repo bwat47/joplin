@@ -1,21 +1,16 @@
 import { EditorSelection } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
-import createTestEditor, { createFocusedTestEditor } from '../../testing/createTestEditor';
+import createTestEditor, { cleanupEditors, createFocusedTestEditor, trackEditor } from '../../testing/createTestEditor';
 import replaceInlineHtml from './replaceInlineHtml';
 import waitFor from '@joplin/lib/testing/waitFor';
 import visibleEditorText from '../../testing/visibleEditorText';
 
-const activeEditors: EditorView[] = [];
-
 const createEditorWithCursor = async (initialMarkdown: string, cursorIndex: number, expectedTags: string[] = ['HTMLTag']) => {
-	const editor = await createTestEditor(
+	return trackEditor(await createTestEditor(
 		initialMarkdown,
 		EditorSelection.cursor(cursorIndex),
 		expectedTags,
 		[replaceInlineHtml],
-	);
-	activeEditors.push(editor);
-	return editor;
+	));
 };
 
 const createEditor = async (initialMarkdown: string, expectedTags: string[] = ['HTMLTag']) => {
@@ -25,9 +20,7 @@ const createEditor = async (initialMarkdown: string, expectedTags: string[] = ['
 describe('replaceInlineHtml', () => {
 	jest.retryTimes(2);
 
-	afterEach(() => {
-		while (activeEditors.length) activeEditors.pop()!.destroy();
-	});
+	afterEach(cleanupEditors);
 
 	test.each([
 		{ markdown: '<sup>Test</sup>', expectedDomTags: 'sup', expectedText: 'Test' },
@@ -65,8 +58,7 @@ describe('replaceInlineHtml', () => {
 	test('should reveal only the inline HTML touched by the cursor', async () => {
 		const markdown = 'A <sub>one</sub> B <sub>two</sub>';
 		const cursorAtFirstSubContent = markdown.indexOf('one') + 1;
-		const editor = await createFocusedTestEditor(markdown, EditorSelection.cursor(cursorAtFirstSubContent), ['HTMLTag'], [replaceInlineHtml]);
-		activeEditors.push(editor);
+		const editor = trackEditor(await createFocusedTestEditor(markdown, EditorSelection.cursor(cursorAtFirstSubContent), ['HTMLTag'], [replaceInlineHtml]));
 		await waitFor(() => {
 			expect(editor.contentDOM.querySelectorAll('sub')).toHaveLength(1);
 		});
