@@ -1,5 +1,6 @@
 import { redo, undo } from '@codemirror/commands';
-import { cellElement, cleanupEditors, createEditor, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellElement, createEditor, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cleanupEditors } from '../../../testing/createTestEditor';
 
 describe('tableDom', () => {
 	afterEach(cleanupEditors);

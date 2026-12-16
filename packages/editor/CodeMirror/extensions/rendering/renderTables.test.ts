@@ -1,4 +1,5 @@
-import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor } from '../../testing/tableTestUtils';
+import { cellElement, cellTextElement, clickElement, createEditor } from '../../testing/tableTestUtils';
+import { cleanupEditors } from '../../testing/createTestEditor';
 
 describe('renderTables', () => {
 	afterEach(cleanupEditors);
