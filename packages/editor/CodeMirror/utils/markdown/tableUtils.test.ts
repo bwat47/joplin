@@ -14,12 +14,6 @@ describe('tableUtils', () => {
 		expect(table.alignments).toEqual([ColumnAlignment.Left, ColumnAlignment.Center, ColumnAlignment.Right, ColumnAlignment.None]);
 	});
 
-	it('should return null for invalid input', () => {
-		expect(parseTable('hello world')).toBeNull();
-		expect(parseTable('| A |\n| B |')).toBeNull(); // no delimiter
-		expect(parseTable('')).toBeNull();
-	});
-
 	it('should expand the header and shorter rows to the widest body row', () => {
 		const text = '| a | b |\n|:--|--:|\n| x |\n| 1 | 2 | 3 | 4 |';
 		const table = parseTable(text)!;
@@ -135,11 +129,13 @@ describe('tableUtils', () => {
 	});
 
 	test.each([
+		'',
 		'| a | b |',
 		'| a | b |\n| x | y |',
 		'| a | b |\n|---|',
 	])('resolveTableSource should reject invalid tables: %j', (text) => {
 		expect(resolveTableSource(text, 0)).toBeNull();
+		expect(parseTable(text)).toBeNull();
 	});
 
 	test.each([

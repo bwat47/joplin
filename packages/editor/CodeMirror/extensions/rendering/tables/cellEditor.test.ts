@@ -456,50 +456,26 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 	});
 
-	test('arrow keys do not enter a table with a selection or Shift+Arrow', async () => {
-		const editor = await createEditor(`before\n${simpleTable}\nafter`);
+	const surrounded = `before\n${simpleTable}\nafter`;
+	test.each([
+		{ label: 'a table with a selection', doc: surrounded, selection: (lineEnd: number) => EditorSelection.range(0, lineEnd) },
+		{ label: 'a table with Shift+Arrow', doc: surrounded, shiftKey: true },
+		// On a wrapped line, moveToLineBoundary stops before line.to.
+		{ label: 'a table from a wrapped line', doc: surrounded, selection: () => EditorSelection.cursor(0), wrapped: true },
+		{ label: 'pipe text inside a fenced code block', doc: `\`\`\`\n${simpleTable}\n\`\`\``, expectedTags: ['FencedCode'] },
+		{ label: 'a table when read-only', doc: surrounded, readOnly: true },
+	])('arrow keys do not enter $label', async ({ doc, selection, shiftKey, wrapped, expectedTags, readOnly }) => {
+		const editor = await createEditor(doc, { expectedTags, readOnly });
 		focus('cellEditor.test', editor);
-
-		editor.dispatch({ selection: EditorSelection.range(0, editor.state.doc.line(1).to) });
-		await pressKey(editor, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toBeNull();
-
-		editor.dispatch({ selection: EditorSelection.cursor(editor.state.doc.line(1).to) });
-		await pressKey(editor, 'ArrowDown', { shiftKey: true });
-		expect(getActiveCell(editor.state)).toBeNull();
-	});
-
-	test('arrow keys do not enter a table from a wrapped line', async () => {
-		const editor = await createEditor(`before\n${simpleTable}\nafter`);
-		focus('cellEditor.test', editor);
-
-		// Wrapped line above table: moveToLineBoundary stops before line.to, so ArrowDown does not enter.
-		const spy = jest.spyOn(editor, 'moveToLineBoundary').mockReturnValue(EditorSelection.cursor(2));
+		const lineEnd = editor.state.doc.line(1).to;
+		editor.dispatch({ selection: selection ? selection(lineEnd) : EditorSelection.cursor(lineEnd) });
+		const spy = wrapped ? jest.spyOn(editor, 'moveToLineBoundary').mockReturnValue(EditorSelection.cursor(2)) : null;
 		try {
-			editor.dispatch({ selection: EditorSelection.cursor(0) });
-			await pressKey(editor, 'ArrowDown');
+			await pressKey(editor, 'ArrowDown', { shiftKey });
 			expect(getActiveCell(editor.state)).toBeNull();
 		} finally {
-			spy.mockRestore();
+			spy?.mockRestore();
 		}
-	});
-
-	test.each([
-		{
-			label: 'pipe text inside a fenced code block',
-			doc: `\`\`\`\n${simpleTable}\n\`\`\``,
-			options: { selection: EditorSelection.cursor(3), expectedTags: ['FencedCode'] },
-		},
-		{
-			label: 'a table when read-only',
-			doc: `before\n${simpleTable}`,
-			options: { selection: EditorSelection.cursor(6), readOnly: true },
-		},
-	])('arrow keys do not enter $label', async ({ doc, options }) => {
-		const editor = await createEditor(doc, options);
-		focus('cellEditor.test', editor);
-		await pressKey(editor, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
 	test('a structural command should rebuild the table and reopen the target cell', async () => {
