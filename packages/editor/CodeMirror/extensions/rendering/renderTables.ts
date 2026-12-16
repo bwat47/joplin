@@ -491,9 +491,6 @@ const tableTheme = EditorView.theme({
 		zIndex: '30',
 		display: 'none',
 	},
-	[`& .${CELL}:hover > .cm-tw-ac-wrap`]: {
-		display: 'block',
-	},
 	['& .cm-tw-ar-wrap']: {
 		position: 'absolute',
 		bottom: '-12px',
@@ -502,8 +499,23 @@ const tableTheme = EditorView.theme({
 		zIndex: '30',
 		display: 'none',
 	},
-	[`& .${CELL}:hover > .cm-tw-ar-wrap`]: {
-		display: 'block',
+	// Show add buttons on hover for pointer devices, and on focus for touch devices so
+	// tapping an unfocused cell cannot accidentally hit an invisible "+" button.
+	'@media (hover: hover)': {
+		[`.${CELL}:hover > .cm-tw-ac-wrap`]: {
+			display: 'block',
+		},
+		[`.${CELL}:hover > .cm-tw-ar-wrap`]: {
+			display: 'block',
+		},
+	},
+	'@media (hover: none)': {
+		[`.${CELL}:focus-within > .cm-tw-ac-wrap`]: {
+			display: 'block',
+		},
+		[`.${CELL}:focus-within > .cm-tw-ar-wrap`]: {
+			display: 'block',
+		},
 	},
 	// "+" button styles (shared)
 	['& .cm-tw-ac, & .cm-tw-ar']: {
