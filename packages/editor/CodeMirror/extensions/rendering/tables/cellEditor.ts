@@ -24,6 +24,8 @@ const editorHostClass = 'cm-tw-editor';
 const inlinePreview = new Compartment();
 const noPreview: Extension = [];
 const previewExtensions = (state: EditorState) => state.facet(editorSettingsFacet)?.inlineRenderingEnabled ? inlineRenderingExtensions : noPreview;
+// Soft keyboards have no Shift+Enter, so plain Enter inserts the line break on touch devices.
+const isTouchDevice = (view: EditorView) => !!view.dom.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)').matches;
 
 // `pos` is relative to the table widget's start.
 export const activeCellCoords = (container: HTMLElement, pos: number, side: number) => {
@@ -394,7 +396,7 @@ class CellEditorPlugin {
 			...editingExtensions,
 			Prec.high(keymap.of([
 				{ key: 'Tab', run: () => moveToAdjacentCell(root, 1), shift: () => moveToAdjacentCell(root, -1) },
-				{ key: 'Enter', run: () => handleCellEnter(root), shift: insertNewline },
+				{ key: 'Enter', run: nested => isTouchDevice(nested) ? insertNewline(nested) : handleCellEnter(root), shift: insertNewline },
 				{ key: 'Escape', run: () => { closeCell(root); return true; } },
 				{ key: 'ArrowLeft', run: nested => moveCellHorizontally(root, nested, -1) },
 				{ key: 'ArrowRight', run: nested => moveCellHorizontally(root, nested, 1) },
