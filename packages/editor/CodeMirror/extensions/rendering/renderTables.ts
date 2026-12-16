@@ -375,12 +375,6 @@ const renderTables = (context: RenderedContentContext) => {
 			{ key: 'ArrowUp', run: view => enterTable(view, decorations, 'up') },
 			{ key: 'ArrowDown', run: view => enterTable(view, decorations, 'down') },
 		]),
-		EditorView.domEventHandlers({
-			mousedown: (event) => {
-				if ((event.target as Element).closest(`.${W}`)) return true;
-				return false;
-			},
-		}),
 	];
 };
 
