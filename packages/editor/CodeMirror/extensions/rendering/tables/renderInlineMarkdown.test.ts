@@ -7,7 +7,7 @@ import createEditorSettings from '../../../../testing/createEditorSettings';
 import visibleEditorText from '../../../testing/visibleEditorText';
 import { getActiveCell } from './activeCellState';
 import renderInlineMarkdown from './renderInlineMarkdown';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, createEditor, flush, openCellByClick, pressKey, type } from './tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, createEditor, flush, openCellByClick, pressKey, type } from '../../../testing/tableTestUtils';
 
 describe('renderInlineMarkdown', () => {
 	const render = (source: string, state: EditorState | null = null) => {

@@ -11,7 +11,7 @@ import renderTables from '../renderTables';
 import editorSettingsExtension from '../../editorSettingsExtension';
 import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
-import { cellEditor, cellElement, cleanupEditors, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, trackEditor, type } from './tableTestUtils';
+import { cellEditor, cellElement, cleanupEditors, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, trackEditor, type } from '../../../testing/tableTestUtils';
 
 const searchFor = (editor: EditorView, search: string, replace?: string) => {
 	openSearchPanel(editor);

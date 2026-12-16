@@ -1,13 +1,13 @@
-import createEditorSettings from '../../../../testing/createEditorSettings';
-import editorSettingsExtension from '../../editorSettingsExtension';
+import createEditorSettings from '../../testing/createEditorSettings';
+import editorSettingsExtension from '../extensions/editorSettingsExtension';
 import { EditorSelection, EditorState, Extension, SelectionRange } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history } from '@codemirror/commands';
-import createTestEditor from '../../../testing/createTestEditor';
-import renderTables from '../renderTables';
-import { RenderedContentContext } from '../types';
-import { EditorSettings } from '../../../../types';
-import { cellTextClass } from './tableDom';
+import createTestEditor from './createTestEditor';
+import renderTables from '../extensions/rendering/renderTables';
+import { RenderedContentContext } from '../extensions/rendering/types';
+import { EditorSettings } from '../../types';
+import { cellTextClass } from '../extensions/rendering/tables/tableDom';
 
 interface CreateEditorOptions {
 	inlineRenderingEnabled?: boolean;

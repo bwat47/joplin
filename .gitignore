@@ -1248,7 +1248,6 @@ packages/editor/CodeMirror/extensions/rendering/tables/tableHistoryExtension.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSource.js
-packages/editor/CodeMirror/extensions/rendering/tables/tableTestUtils.js
 packages/editor/CodeMirror/extensions/rendering/types.js
 packages/editor/CodeMirror/extensions/rendering/utils/inlineHtml.js
 packages/editor/CodeMirror/extensions/rendering/utils/makeBlockReplaceExtension.js
@@ -1277,6 +1276,7 @@ packages/editor/CodeMirror/testing/findNodesWithName.js
 packages/editor/CodeMirror/testing/forceFullParse.js
 packages/editor/CodeMirror/testing/loadLanguages.js
 packages/editor/CodeMirror/testing/pressReleaseKey.js
+packages/editor/CodeMirror/testing/tableTestUtils.js
 packages/editor/CodeMirror/testing/typeText.js
 packages/editor/CodeMirror/testing/visibleEditorText.js
 packages/editor/CodeMirror/theme.js

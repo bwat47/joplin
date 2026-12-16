@@ -3,7 +3,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor from '../testing/createTestEditor';
-import { cleanupEditors, trackEditor } from '../extensions/rendering/tables/tableTestUtils';
+import { cleanupEditors, trackEditor } from '../testing/tableTestUtils';
 import { getTableAtCursor, getCellAtCursor, tableAddRow, tableDeleteColumn, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
 
 describe('tableCommands', () => {

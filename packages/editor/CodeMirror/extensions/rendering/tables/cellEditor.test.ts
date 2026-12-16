@@ -11,7 +11,7 @@ import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import waitFor from '@joplin/lib/testing/waitFor';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, flush, openCellByClick, pressKey, rootCommand, simpleTable, type } from './tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, flush, openCellByClick, pressKey, rootCommand, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
