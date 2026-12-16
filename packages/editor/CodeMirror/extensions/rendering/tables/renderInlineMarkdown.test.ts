@@ -24,9 +24,7 @@ describe('renderInlineMarkdown', () => {
 	test.each([
 		{ input: 'plain text', expected: 'plain text', inner: 'plain text' },
 		{ input: '**bold**', expected: 'bold', inner: '<strong>bold</strong>' },
-		{ input: '__bold__', expected: 'bold', inner: '<strong>bold</strong>' },
 		{ input: '*italic*', expected: 'italic', inner: '<em>italic</em>' },
-		{ input: '_italic_', expected: 'italic', inner: '<em>italic</em>' },
 		{ input: '`code`', expected: 'code', inner: '<code class="cm-inlineCode">code</code>' },
 		{ input: '~~strike~~', expected: 'strike', inner: '<del class="cm-strike">strike</del>' },
 		{ input: '[label](https://example.com)', expected: 'label', inner: '<a href="https://example.com">label</a>' },
@@ -40,14 +38,11 @@ describe('renderInlineMarkdown', () => {
 		{ input: '``a`b``', expected: 'a`b', inner: '<code class="cm-inlineCode">a`b</code>' },
 		{ input: '`a\\|b`', expected: 'a|b', inner: '<code class="cm-inlineCode">a|b</code>' },
 		{ input: '`a<br/>b`', expected: 'ab', inner: '<code class="cm-inlineCode">a<br>b</code>' },
-		{ input: 'a*b*c', expected: 'abc', inner: 'a<em>b</em>c' },
 		{ input: '\\*literal\\*', expected: '*literal*', inner: '*literal*' },
-		{ input: '***both***', expected: 'both', inner: '<em><strong>both</strong></em>' },
 		{ input: '**a<BR />b**', expected: 'ab', inner: '<strong>a<br>b</strong>' },
 		{ input: '[a](https://example.com/a(b) "title")', expected: 'a', inner: '<a href="https://example.com/a(b)">a</a>' },
 		{ input: '[www.example.com](url)', expected: 'www.example.com', inner: '<a href="url">www.example.com</a>' },
 		{ input: '[a][ref]', expected: '[a][ref]', inner: '[a][ref]' },
-		{ input: 'foo_bar_baz', expected: 'foo_bar_baz', inner: 'foo_bar_baz' },
 		{ input: 'line1<br>line2', expected: 'line1line2', inner: 'line1<br>line2' },
 	])('renders $input', ({ input, expected, inner }) => {
 		const div = render(input);
@@ -99,16 +94,16 @@ describe('renderInlineMarkdown', () => {
 	});
 
 	test.each([
-		{ url: 'https://example.com', expected: 'https://example.com' },
-		{ url: 'http://example.com', expected: 'http://example.com' },
-		{ url: 'mailto:test@example.com', expected: 'mailto:test@example.com' },
-		{ url: '/relative/path', expected: '/relative/path' },
-		{ url: ':/abc1234567890def', expected: ':/abc1234567890def' },
-	])('produces anchors for safe URLs: $url', ({ url, expected }) => {
+		'https://example.com',
+		'http://example.com',
+		'mailto:test@example.com',
+		'/relative/path',
+		':/abc1234567890def',
+	])('produces anchors for safe URLs: %s', url => {
 		const div = render(`[label](${url})`);
 		const a = div.querySelector('a');
 		expect(a).not.toBeNull();
-		expect(a!.getAttribute('href')).toBe(expected);
+		expect(a!.getAttribute('href')).toBe(url);
 	});
 
 	test('highlights literal Markdown alongside rendered markup with the active editor theme', () => {

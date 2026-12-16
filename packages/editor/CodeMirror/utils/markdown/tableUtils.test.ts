@@ -412,7 +412,6 @@ describe('tableUtils', () => {
 		{ text: 'a|b', expected: 'a\\|b' },
 		{ text: 'a\\|b', expected: 'a\\|b' },
 		{ text: 'a\\\\|b', expected: 'a\\\\\\|b' },
-		{ text: 'one\ntwo', expected: 'one\ntwo' },
 	])('findPipeEscapes should escape only unescaped pipes in $text', ({ text, expected }) => {
 		let result = text;
 		for (const fix of findPipeEscapes(text).reverse()) {

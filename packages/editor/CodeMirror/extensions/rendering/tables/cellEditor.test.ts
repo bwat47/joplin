@@ -387,6 +387,18 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBeGreaterThan(editor.state.doc.line(5).to);
 	});
 
+	test('navigating to a cell scrolls it into view', async () => {
+		const editor = await createEditor(simpleTable);
+		const first = await openCellByClick(editor, 0, 0);
+		const targetCell = cellElement(editor, 1, 0);
+		const scrollIntoView = jest.fn();
+		targetCell.scrollIntoView = scrollIntoView;
+
+		await pressKey(first, 'ArrowDown');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+	});
+
 	test('arrow keys stay inside the cell when the table is at the start or end of the document', async () => {
 		const editor = await createEditor(simpleTable);
 		const topLeft = await openCellByClick(editor, 0, 0);

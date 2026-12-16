@@ -1,6 +1,5 @@
 import { redo, undo } from '@codemirror/commands';
-import { getActiveCell } from './activeCellState';
-import { cellElement, cleanupEditors, createEditor, nextFrame, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellElement, cleanupEditors, createEditor, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('tableDom', () => {
 	afterEach(cleanupEditors);
@@ -46,18 +45,6 @@ describe('tableDom', () => {
 			type(nested, text);
 			expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
 		}
-	});
-
-	test('navigating to a cell scrolls it into view', async () => {
-		const editor = await createEditor(simpleTable);
-		const first = await openCellByClick(editor, 0, 0);
-		const targetCell = cellElement(editor, 1, 0);
-		const scrollIntoView = jest.fn();
-		targetCell.scrollIntoView = scrollIntoView;
-
-		await pressKey(first, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
 	});
 
 	test('rendered cell coordinates should respect escaped pipes, padding and the delimiter row', async () => {
