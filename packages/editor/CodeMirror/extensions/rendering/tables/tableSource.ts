@@ -8,6 +8,20 @@ interface TableBounds {
 	tableTo: number;
 }
 
+const isParsedThroughNextLine = (state: EditorState, pos: number) => {
+	const { doc } = state;
+	const line = doc.lineAt(pos);
+	const through = line.number < doc.lines ? doc.line(line.number + 1).to : doc.length;
+	// ensureSyntaxTree advances the parse in place, so availability can run ahead of this state's tree.
+	return syntaxTree(state).length >= through && syntaxTreeAvailable(state, through);
+};
+
+const tableNodeAt = (state: EditorState, pos: number) => {
+	let node: SyntaxNode | null = syntaxTree(state).resolve(state.doc.lineAt(pos).to, -1);
+	while (node && node.name !== 'Table') node = node.parent;
+	return node;
+};
+
 // Lezer absorbs following lines as rows; require pipes matching the header's
 // leading-pipe style so typing below a table stays outside the widget.
 export const getTableRange = (state: EditorState, node: SyntaxNode) => {
@@ -26,21 +40,22 @@ export const getTableRange = (state: EditorState, node: SyntaxNode) => {
 	}
 
 	// Wait for the line after the candidate before allowing a whole-table rewrite.
-	const last = doc.lineAt(to);
-	const through = last.number < doc.lines ? doc.line(last.number + 1).to : doc.length;
-	// ensureSyntaxTree advances the parse in place, so availability can run ahead of this state's tree.
-	if (last.to !== to || syntaxTree(state).length < through || !syntaxTreeAvailable(state, through)) return null;
+	if (doc.lineAt(to).to !== to || !isParsedThroughNextLine(state, to)) return null;
 	return { from: doc.lineAt(node.from).from, to };
 };
 
 export const findTableRange = (state: EditorState, pos: number) => {
 	if (pos < 0 || pos > state.doc.length) return null;
-	const tree = syntaxTree(state);
-	const line = state.doc.lineAt(pos);
-	let node: SyntaxNode | null = tree.resolve(line.to, -1);
-	while (node && node.name !== 'Table') node = node.parent;
+	const node = tableNodeAt(state, pos);
 	const range = node && getTableRange(state, node);
 	return range && pos >= range.from && pos <= range.to ? range : null;
+};
+
+export const tableTreeReady = (state: EditorState, pos: number) => {
+	if (pos < 0 || pos > state.doc.length) return true;
+	if (!isParsedThroughNextLine(state, pos)) return false;
+	const node = tableNodeAt(state, pos);
+	return !node || isParsedThroughNextLine(state, node.to);
 };
 
 export const readTableSource = (doc: Text, { from, to }: TextRange) => {

@@ -3,11 +3,9 @@ import { isolateHistory } from '@codemirror/commands';
 import { DecorationSet, EditorView } from '@codemirror/view';
 import { blur, focus } from '@joplin/lib/utils/focusHandler';
 import { addRow, adjacentCell, CellLocation, tableFromSource, TableSource, resolveTableSource, serializeTable, Table, TextRange } from '../../../utils/markdown/tableUtils';
-import { closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
+import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
 import { readActiveTable, readTableSource } from './tableSource';
 import { findTableDecoration } from './tableDecorationField';
-
-let nextLayoutId = 1;
 
 // Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
 const handOffFocus = (view: EditorView) => {
@@ -17,20 +15,6 @@ const handOffFocus = (view: EditorView) => {
 	}
 };
 
-const sessionFor = (table: TableSource, target: CellLocation) => {
-	const cell = table.rows[target.row]?.cells[target.column];
-	if (!cell) return null;
-	return {
-		tableFrom: table.from,
-		tableTo: table.to,
-		row: target.row,
-		column: target.column,
-		from: cell.contentFrom,
-		to: cell.contentTo,
-		layoutId: nextLayoutId++,
-	};
-};
-
 const cursorFor = ({ from, to }: TextRange, offset: number | undefined) => {
 	return EditorSelection.cursor(offset === undefined ? to : Math.min(from + offset, to));
 };
@@ -38,12 +22,13 @@ const cursorFor = ({ from, to }: TextRange, offset: number | undefined) => {
 export const openCell = (view: EditorView, table: TableSource, target: CellLocation, offset: number | undefined) => {
 	if (view.state.readOnly) return false;
 
-	if (getActiveCell(view.state)?.tableFrom !== table.from) {
+	const active = getActiveCell(view.state);
+	if (active?.tableFrom !== table.from || active.unnormalized) {
 		// Only separate following text when normalizing, so entering a clean table never edits the note.
 		const { text, insert } = serializeReplacement(view.state.doc, table, tableFromSource(table));
 		if (text !== table.text) return replaceAndOpen(view, table, text, target, offset, insert, null, true);
 	}
-	const session = sessionFor(table, target);
+	const session = createCellSession(table, target);
 	if (!session) return false;
 	handOffFocus(view);
 	view.dispatch({
@@ -117,7 +102,7 @@ const replaceAndOpen = (
 	const cell = ranges && target ? ranges.rows[target.row]?.cells[target.column] : null;
 	if (target && !cell) return false;
 
-	const session = openTarget && ranges && target ? sessionFor(ranges, target) : null;
+	const session = openTarget && ranges && target ? createCellSession(ranges, target) : null;
 	if (openTarget) {
 		if (session) handOffFocus(view);
 		else focus('cellCommands', view);

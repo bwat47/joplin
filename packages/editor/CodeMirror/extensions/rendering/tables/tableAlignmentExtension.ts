@@ -6,7 +6,8 @@ import { cellRangeEffect, changesInCell, getActiveCell, mapSession, openCellEffe
 // padding to the same transaction so the root history owns the entire edit.
 const tableAlignmentExtension = EditorState.transactionFilter.of(tr => {
 	const session = getActiveCell(tr.startState);
-	if (!session || !tr.docChanged || tr.annotation(structuralTableEdit) || tr.effects.some(e => e.is(openCellEffect))) return tr;
+	// Search opens cells without normalizing; padding one column would leave the table half-aligned.
+	if (!session || session.unnormalized || !tr.docChanged || tr.annotation(structuralTableEdit) || tr.effects.some(e => e.is(openCellEffect))) return tr;
 	if (!changesInCell(tr.changes, session)) return tr;
 
 	const active = mapSession(session, tr);

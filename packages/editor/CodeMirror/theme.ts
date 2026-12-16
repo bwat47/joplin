@@ -37,9 +37,12 @@ const createTheme = (theme: EditorTheme, plainText = false): Extension[] => {
 
 	const isDarkTheme = theme.appearance === 'dark';
 
+	const monospaceFont = theme.monospaceFont || 'monospace';
+
 	const baseGlobalStyle: Record<string, string> = {
 		color: theme.color,
 		backgroundColor: theme.backgroundColor,
+		'--joplin-monospace-font': monospaceFont,
 
 		// On iOS, apply system font scaling (e.g. font scaling
 		// set in accessibility settings).
@@ -75,7 +78,7 @@ const createTheme = (theme: EditorTheme, plainText = false): Extension[] => {
 	}
 
 	const monospaceStyle = {
-		fontFamily: theme.monospaceFont || 'monospace',
+		fontFamily: monospaceFont,
 	};
 
 	// This is equivalent to the default selection style -- our styling must

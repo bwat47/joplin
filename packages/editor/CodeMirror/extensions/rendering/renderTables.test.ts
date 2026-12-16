@@ -1,43 +1,7 @@
-import { closeSearchPanel, openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor } from './tables/tableTestUtils';
 
 describe('renderTables', () => {
 	afterEach(cleanupEditors);
-
-	test('search should skip inactive tables and clear matches when the panel closes or the query becomes inactive', async () => {
-		const editor = await createEditor('Intro\n\n| A | B |\n|---|---|\n| apple | pear |');
-		const table = editor.dom.querySelector<HTMLElement>('.cm-tw');
-		const scan = jest.spyOn(table, 'querySelectorAll');
-		const matches = () => editor.dom.querySelectorAll('.cm-tw-match');
-		const query = (search: string, regexp: boolean) => {
-			editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search, regexp })) });
-		};
-		try {
-			editor.dispatch({ selection: { anchor: 1 } });
-			expect(scan).not.toHaveBeenCalled();
-
-			openSearchPanel(editor);
-			query('apple', false);
-			expect(scan).toHaveBeenCalled();
-			expect(matches()).toHaveLength(1);
-			closeSearchPanel(editor);
-			expect(matches()).toHaveLength(0);
-			scan.mockClear();
-			editor.dispatch({ changes: { from: 1, insert: 'x' } });
-			expect(scan).not.toHaveBeenCalled();
-
-			openSearchPanel(editor);
-			expect(matches()).toHaveLength(1);
-			query('', false);
-			expect(matches()).toHaveLength(0);
-			query('pear', false);
-			expect(matches()[0].textContent).toBe('pear');
-			query('[', true);
-			expect(matches()).toHaveLength(0);
-		} finally {
-			scan.mockRestore();
-		}
-	});
 
 	test('table editing controls should be hidden when read-only', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| C | D |', { readOnly: true });

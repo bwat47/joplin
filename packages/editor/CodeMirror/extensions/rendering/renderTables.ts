@@ -6,7 +6,6 @@
 // - Tab/Shift+Tab → navigate cells, Enter → next row (adds new row on last row)
 
 import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
-import { getSearchQuery, searchPanelOpen, SearchQuery } from '@codemirror/search';
 import {
 	cellAtPosition, CellLocation, tableFromSource, TableSource,
 	addRow, addColumn, deleteRow, deleteColumn,
@@ -19,6 +18,7 @@ import { editorSettingsFacet } from '../editorSettingsExtension';
 import { activeCellField, getActiveCell } from './tables/activeCellState';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
+import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
 import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
@@ -433,10 +433,17 @@ const tableTheme = EditorView.theme({
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.18))',
 		borderRadius: '4px',
 	},
-	// Search match highlight on a cell whose text matches the active query.
-	[`& .${cellTextClass}.cm-tw-match`]: {
-		backgroundColor: 'var(--joplin-search-marker-background-color, rgba(255, 220, 0, 0.45))',
-		color: 'var(--joplin-search-marker-color, inherit)',
+	'& .cm-line.cm-tw-source': {
+		// A long row must not increase the wrapping width of surrounding paragraphs.
+		contain: 'inline-size',
+		whiteSpace: 'pre',
+		overflowWrap: 'normal',
+		wordBreak: 'normal',
+		fontFamily: 'var(--joplin-monospace-font, monospace)',
+	},
+	'& .cm-tw-match-current': {
+		outline: '2px solid var(--joplin-color3, #0078ff)',
+		outlineOffset: '-2px',
 	},
 	[`& .${cellTextClass} a[href]`]: {
 		textDecoration: 'underline',
@@ -601,78 +608,18 @@ const selectionHighlight = ViewPlugin.fromClass(class {
 	}
 });
 
-// View plugin that highlights table cells whose text contains the active
-// search query, and scrolls the table's internal horizontal overflow so
-// the cell containing the current match (the document selection) is
-// visible. Block-replaced widgets normally swallow CM6's match
-// highlights, so this brings basic search feedback to tables.
-const searchHighlight = ViewPlugin.fromClass(class {
-	private lastQuerySig_ = '';
-	private matcher_: ((s: string)=> boolean) | null = null;
-	public constructor(view: EditorView) { this.update_(view, true); }
-	public update(update: ViewUpdate) {
-		this.update_(update.view, update.selectionSet || update.docChanged || update.viewportChanged);
-	}
-	private buildMatcher(q: SearchQuery): ((s: string)=> boolean) | null {
-		const flags = q.caseSensitive ? '' : 'i';
-		try {
-			const pattern = q.regexp ? q.search : q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const wrapped = q.wholeWord ? `\\b(?:${pattern})\\b` : pattern;
-			const re = new RegExp(wrapped, flags);
-			return (s: string) => re.test(s);
-		} catch (_) {
-			return null;
-		}
-	}
-	private update_(view: EditorView, refresh: boolean) {
-		const q = searchPanelOpen(view.state) ? getSearchQuery(view.state) : null;
-		const sig = q?.valid && q.search ? `${q.search}|${q.caseSensitive}|${q.regexp}|${q.wholeWord}` : '';
-		const queryChanged = sig !== this.lastQuerySig_;
-		if (queryChanged) {
-			this.lastQuerySig_ = sig;
-			this.matcher_ = q && sig ? this.buildMatcher(q) : null;
-			if (!this.matcher_) {
-				for (const cell of view.contentDOM.querySelectorAll('.cm-tw-match')) {
-					cell.classList.remove('cm-tw-match');
-				}
-			}
-		}
-		if (!this.matcher_ || (!queryChanged && !refresh)) return;
-
-		const sel = view.state.selection.main;
-		for (const container of tableContainers(view)) {
-			const range = tableRangeForContainer(view, container);
-			const selInTable = !!range && sel.from >= range.from && sel.to <= range.to;
-			let firstMatch: HTMLElement | null = null;
-			const cells = container.querySelectorAll<HTMLElement>(`.${cellTextClass}`);
-			for (const cell of cells) {
-				const text = cell.textContent ?? '';
-				const isMatch = this.matcher_(text);
-				cell.classList.toggle('cm-tw-match', isMatch);
-				if (isMatch && !firstMatch) firstMatch = cell;
-			}
-			// When search lands the document selection inside this table,
-			// nudge the table's internal horizontal overflow so a matching
-			// cell is at least partially visible.
-			if (queryChanged && selInTable && firstMatch) {
-				firstMatch.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-			}
-		}
-	}
-});
-
 // ===================== EXTENSION =====================
 const renderTables = (context: RenderedContentContext) => {
 	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
 	return [
 		tableTheme,
 		activeCellField,
+		tableSearchExtension,
 		tableAlignmentExtension,
 		tableHistoryExtension,
 		decorations,
 		cellEditorPlugin,
 		selectionHighlight,
-		searchHighlight,
 		keymap.of([
 			{ key: 'ArrowLeft', run: view => enterTable(view, decorations, 'left') },
 			{ key: 'ArrowRight', run: view => enterTable(view, decorations, 'right') },

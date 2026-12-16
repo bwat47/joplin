@@ -4,28 +4,31 @@ import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { TableSource } from '../../../utils/markdown/tableUtils';
 import { getActiveCell, cellRangeEffect, structuralTableEdit } from './activeCellState';
+import { revealedTable } from './tableSearchExtension';
 import { getTableRange, readActiveTable, readTableSource } from './tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 
-const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, reuseActiveDOM: boolean) => {
+const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, previous: DecorationSet, activeWidget?: WidgetType) => {
 	const ranges: Range<Decoration>[] = [];
+	const revealed = state.field(revealedTable, false);
 	const addTable = (source: TableSource, reuseDOM: boolean) => {
 		// Even a whole-table replacement can reuse the previous measurement.
-		const old = findTableDecoration(previous, source.from, 'from');
-		const widget = createWidget(source, state, old?.value.spec.widget, reuseDOM);
+		const prev = reuseDOM ? activeWidget : findTableDecoration(previous, source.from, 'from')?.value.spec.widget;
+		const widget = createWidget(source, state, prev, reuseDOM);
 		ranges.push(Decoration.replace({ widget, block: true }).range(source.from, source.to));
 	};
 
 	// The mapped range remains available while the parser catches up.
 	const session = getActiveCell(state);
 	const active = session && readActiveTable(state.doc, session);
-	if (active) addTable(active, reuseActiveDOM);
+	if (active) addTable(active, !!activeWidget);
 	syntaxTree(state).iterate({
 		enter: node => {
 			if (node.name !== 'Table') return true;
 			if (active && node.from <= active.to && node.to >= active.from) return false;
 			const range = getTableRange(state, node.node);
+			if (range && range.from === revealed?.from) return false;
 			const source = range && readTableSource(state.doc, range);
 			if (source) addTable(source, false);
 			return false;
@@ -48,7 +51,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 	const before = getActiveCell(tr.startState);
 	const after = getActiveCell(tr.state);
 	if (!before || !after || tr.annotation(structuralTableEdit)) return false;
-	if (tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
+	if (before.layoutId !== after.layoutId && tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
 	let safe = true;
 	tr.changes.iterChangedRanges((fromA, toA) => {
 		const inCell = fromA >= before.from && toA <= before.to;
@@ -62,14 +65,21 @@ const canReuseActiveDOM = (tr: Transaction) => {
 
 const tableDecorationField = (createWidget: CreateTableWidget) => {
 	const field = StateField.define<DecorationSet>({
-		create: state => buildDecorations(state, createWidget, Decoration.none, false),
+		create: state => buildDecorations(state, createWidget, Decoration.none),
 		update(decorations, tr) {
 			const treeChanged = syntaxTree(tr.state) !== syntaxTree(tr.startState);
 			const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;
 			const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
-			if (!tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
+			const revealChanged = tr.state.field(revealedTable, false) !== tr.startState.field(revealedTable, false);
+			if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
 
-			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), canReuseActiveDOM(tr));
+			// An unpadded first cell can start at the widget boundary. Inserting
+			// padding there moves the mapped decoration past the table start.
+			const before = getActiveCell(tr.startState);
+			const activeWidget = before && canReuseActiveDOM(tr)
+				? findTableDecoration(decorations, before.tableFrom, 'from')?.value.spec.widget
+				: undefined;
+			return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeWidget);
 		},
 		provide: f => [
 			EditorView.decorations.from(f),

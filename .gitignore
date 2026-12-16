@@ -1245,6 +1245,8 @@ packages/editor/CodeMirror/extensions/rendering/tables/tableDom.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableDom.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableHistoryExtension.test.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableHistoryExtension.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.test.js
+packages/editor/CodeMirror/extensions/rendering/tables/tableSearchExtension.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableSource.js
 packages/editor/CodeMirror/extensions/rendering/tables/tableTestUtils.js
 packages/editor/CodeMirror/extensions/rendering/types.js

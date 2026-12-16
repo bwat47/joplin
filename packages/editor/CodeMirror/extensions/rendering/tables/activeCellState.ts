@@ -1,5 +1,5 @@
 import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
-import { CellLocation, TextRange } from '../../../utils/markdown/tableUtils';
+import { CellLocation, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { findTableRange, readActiveTable, readTableSource } from './tableSource';
 
@@ -12,9 +12,27 @@ export interface ActiveCellSession {
 	column: number;
 	from: number;
 	to: number;
-	// Unique to this opening of a cell in a normalized table.
+	// Search can open a cell before the table has been padded or made rectangular.
+	unnormalized?: boolean;
+	// Unique to this opening of a cell.
 	layoutId: number;
 }
+
+let nextLayoutId = 1;
+
+export const createCellSession = (table: TableSource, target: CellLocation): ActiveCellSession | null => {
+	const cell = table.rows[target.row]?.cells[target.column];
+	if (!cell) return null;
+	return {
+		tableFrom: table.from,
+		tableTo: table.to,
+		row: target.row,
+		column: target.column,
+		from: cell.contentFrom,
+		to: cell.contentTo,
+		layoutId: nextLayoutId++,
+	};
+};
 
 // Carries post-change coordinates, so it is never mapped.
 export const openCellEffect = StateEffect.define<ActiveCellSession>();
@@ -33,9 +51,11 @@ const isLayout = (text: string) => /^[ \t]*$/.test(text);
 export const readSessionCell = (doc: Text, session: ActiveCellSession) => {
 	const table = readActiveTable(doc, session);
 	// External edits can remove rows' padding or change the table shape.
-	if (!table || table.delimiter.cells.length !== table.columnCount || table.rows.some(row => row.cells.length !== table.columnCount)) return null;
+	if (!table) return null;
+	if (!session.unnormalized && (table.delimiter.cells.length !== table.columnCount || table.rows.some(row => row.cells.length !== table.columnCount))) return null;
 	const cell = table.rows[session.row]?.cells[session.column];
-	if (!cell || session.from > session.to || session.from <= cell.gapFrom || session.to >= cell.gapTo) return null;
+	const pad = session.unnormalized ? 0 : 1;
+	if (!cell || session.from > session.to || session.from < cell.gapFrom + pad || session.to > cell.gapTo - pad) return null;
 	return { table, cell };
 };
 
@@ -57,24 +77,29 @@ export const changesInCell = (changes: ChangeSet, session: ActiveCellSession) =>
 };
 
 export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
-	const tableFrom = tr.changes.mapPos(session.tableFrom, 1, MapMode.TrackDel);
-	const tableTo = tr.changes.mapPos(session.tableTo, -1, MapMode.TrackDel);
-	if (tableFrom === null || tableTo === null) return null;
-
 	let explicitRange: TextRange | null = null;
 	for (const effect of tr.effects) {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
 	}
-	if (explicitRange) return { ...session, tableFrom, tableTo, ...explicitRange };
 
 	let inside = true;
 	let touchesEndpoint = false;
 	let replacesRange = false;
-	tr.changes.iterChangedRanges((fromA, toA) => {
-		if (fromA < session.from || toA > session.to) inside = false;
-		if (fromA === session.from || toA === session.to) touchesEndpoint = true;
-		if (fromA <= session.from && toA >= session.to && (fromA < session.from || toA > session.to)) replacesRange = true;
-	});
+	if (!explicitRange) {
+		tr.changes.iterChangedRanges((fromA, toA) => {
+			if (fromA < session.from || toA > session.to) inside = false;
+			if (fromA === session.from || toA === session.to) touchesEndpoint = true;
+			if (fromA <= session.from && toA >= session.to && (fromA < session.from || toA > session.to)) replacesRange = true;
+		});
+	}
+
+	// Without outer pipes or padding, replacing a search result can also
+	// replace the first or last character of the table.
+	const tableFrom = tr.changes.mapPos(session.tableFrom, inside && session.from === session.tableFrom ? -1 : 1, MapMode.TrackDel);
+	const tableTo = tr.changes.mapPos(session.tableTo, inside && session.to === session.tableTo ? 1 : -1, MapMode.TrackDel);
+	if (tableFrom === null || tableTo === null) return null;
+
+	if (explicitRange) return { ...session, tableFrom, tableTo, ...explicitRange };
 
 	// A coincident endpoint alone does not establish ownership. A root edit at an endpoint
 	// belongs to the cell only when it acts on a selection inside it (formatting, undo, redo).

@@ -1,4 +1,5 @@
 import { Compartment, EditorSelection, EditorState, Extension, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
+import { closeSearchPanel, findNext, findPrevious, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { emacsStyleKeymap, insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
@@ -116,6 +117,8 @@ class CellEditorPlugin {
 		if (!before && !after) return;
 		for (const tr of update.transactions) {
 			if (tr.docChanged || tr.selection) this.restoredSelection = null;
+			const searching = tr.isUserEvent('select.search');
+			if (searching && !after && this.mounted?.editor.hasFocus) this.restoreRootFocus = true;
 			const history = tr.isUserEvent('undo') || tr.isUserEvent('redo');
 			const session = getActiveCell(tr.state);
 			// History can restore a selection in the same layout without reopening the editor.
@@ -125,7 +128,7 @@ class CellEditorPlugin {
 				const active = this.view.dom.ownerDocument.activeElement;
 				this.pendingOpen = {
 					focusAtRequest: active,
-					background: history && this.hasExternalFocus(active),
+					background: (searching || history) && this.hasExternalFocus(active),
 				};
 			}
 			if (!history) continue;
@@ -403,6 +406,9 @@ class CellEditorPlugin {
 				{ key: 'ArrowUp', run: nested => moveCellVertically(root, nested, -1) },
 				{ key: 'ArrowDown', run: nested => moveCellVertically(root, nested, 1) },
 				{ key: 'Mod-a', run: selectAll },
+				{ key: 'Mod-f', run: this.rootCommand(view => searchPanelOpen(view.state) ? closeSearchPanel(view) : openSearchPanel(view)) },
+				{ key: 'Mod-g', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious), preventDefault: true },
+				{ key: 'F3', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious), preventDefault: true },
 				{ key: 'Mod-z', run: this.rootCommand(undo), preventDefault: true },
 				{ key: 'Mod-y', run: this.rootCommand(redo), preventDefault: true },
 				{ key: 'Mod-Shift-z', run: this.rootCommand(redo), preventDefault: true },
