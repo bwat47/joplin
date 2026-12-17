@@ -40,8 +40,8 @@ export const closeCellEffect = StateEffect.define<null>();
 export const cellRangeEffect = StateEffect.define<TextRange>();
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
-// Marks whole-table replacements. Old ranges are never mapped through them.
-// A control can also identify the scroll target when no cell was being edited.
+// Marks whole-table replacements, which old ranges are never mapped through. The value can be the cell a
+// hover button or menu acted on, used as the scroll target when no cell was open.
 export type StructuralEdit = boolean | CellLocation;
 export const structuralTableEdit = Annotation.define<StructuralEdit>();
 

@@ -153,7 +153,8 @@ class CellEditorPlugin {
 		this.unmount();
 	}
 
-	// Touch focuses the root from the mousedown that follows pointerup, in the same task.
+	// Marks a press until the end of the current task. On touch, the mousedown that follows pointerup
+	// focuses the root in that task, and onRootFocus must not treat it as a command refocusing the root.
 	public onPress() {
 		const win = this.view.dom.ownerDocument.defaultView;
 		if (!win) return;
@@ -298,8 +299,8 @@ class CellEditorPlugin {
 		this.mounted!.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 	}
 
-	// Root formatting, undo and redo are mirrored only where the cell editor differs, so the
-	// focused DOM is not replaced.
+	// Copies root-side edits (formatting commands, undo, redo) into the cell editor. Only the span that
+	// differs is replaced, so the focused DOM survives.
 	private mirrorFromRoot(session: ActiveCellSession) {
 		const editor = this.mounted!.editor;
 		const { text: expected, toLocal } = cellText(this.view.state, session);
@@ -344,7 +345,7 @@ class CellEditorPlugin {
 		});
 	}
 
-	// Changes use the old range start. The resulting selection uses the new one.
+	// `changes` use pre-edit root positions and the selection post-edit positions, as a transaction spec expects.
 	private forwardChanges(tr: Transaction) {
 		const session = getActiveCell(this.view.state);
 		if (!session) return;

@@ -137,7 +137,6 @@ class TableContextMenu {
 		menu.setAttribute('role', 'menu');
 		menu.oncontextmenu = (event) => event.preventDefault();
 		menu.onmousedown = (event) => event.preventDefault();
-		// Use viewport coordinates since the menu is position:fixed
 		menu.style.left = `${event.clientX}px`;
 		menu.style.top = `${event.clientY}px`;
 
@@ -219,14 +218,13 @@ class TableContextMenu {
 		}
 
 		container.appendChild(menu);
-		// Clamp menu position so it stays within the viewport
 		const menuRect = menu.getBoundingClientRect();
 		if (menuRect.right > win.innerWidth) menu.style.left = `${win.innerWidth - menuRect.width - 4}px`;
 		if (menuRect.bottom > win.innerHeight) menu.style.top = `${win.innerHeight - menuRect.height - 4}px`;
 		win.addEventListener('keydown', onKeyDown, true);
 		win.addEventListener('blur', close);
 		doc.addEventListener('mousedown', onMouseDown, true);
-		// Close menu on any scroll (capture phase catches scrollable parents)
+		// Capture catches scrolling in any parent, not just the window.
 		win.addEventListener('scroll', close, true);
 	}
 
@@ -236,7 +234,6 @@ class TableContextMenu {
 }
 
 const menuTheme = EditorView.theme({
-	// Highlight for row/column on context menu hover
 	[`& .${highlightClass}`]: {
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.12)) !important',
 	},

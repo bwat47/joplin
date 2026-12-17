@@ -22,8 +22,8 @@ const snapshot = (state: EditorState) => {
 	return { session, selection };
 };
 
-// Store both endpoints. When reversing a whole-table replacement CodeMirror can
-// otherwise map the redo cursor to the end of the inserted Markdown.
+// Store the cell on both sides of the edit and shift it by the table's offset instead of mapping each
+// position. Mapping through a whole-table replacement can put the redo cursor after the inserted Markdown.
 const restoreCell = StateEffect.define<CellHistory>({
 	map(value, changes) {
 		const shift = (cell: CellSnapshot | null) => {
@@ -65,7 +65,7 @@ export const historySelection = StateEffect.define<EditorSelection>();
 // target before layout. The view synchronizes the selection after the update.
 const restoreHistory = EditorState.transactionExtender.of(tr => {
 	if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return null;
-	// Grouped edits replay in reverse order. Only the last endpoint survives.
+	// Grouped edits replay in reverse order, so the last restoreCell effect holds the final cell.
 	const effect = [...tr.effects].reverse().find(effect => effect.is(restoreCell));
 	if (!effect) {
 		// Undoing an ordinary note edit from a cell returns to the root editor.

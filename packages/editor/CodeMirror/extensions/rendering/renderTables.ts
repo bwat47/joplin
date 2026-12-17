@@ -15,9 +15,8 @@ import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainer
 import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
-const W = tableContainerClass;
-const CELL = 'cm-tw-c';
-const HDR = 'cm-tw-h';
+const cellClass = 'cm-tw-c';
+const headerCellClass = 'cm-tw-h';
 
 class TableWidget extends WidgetType {
 	// Widgets that reuse a table DOM must also share its live measurement.
@@ -80,7 +79,7 @@ class TableWidget extends WidgetType {
 		const numBodyRows = table.body.length;
 
 		const container = doc.createElement('div');
-		container.classList.add(W);
+		container.classList.add(tableContainerClass);
 
 		const tableEl = doc.createElement('table');
 
@@ -92,8 +91,8 @@ class TableWidget extends WidgetType {
 
 		const mkCell = (text: string, r: number, c: number, isHdr: boolean) => {
 			const el = doc.createElement(isHdr ? 'th' : 'td');
-			el.classList.add(CELL);
-			if (isHdr) el.classList.add(HDR);
+			el.classList.add(cellClass);
+			if (isHdr) el.classList.add(headerCellClass);
 			el.dataset.row = String(r);
 			el.dataset.col = String(c);
 
@@ -118,9 +117,6 @@ class TableWidget extends WidgetType {
 			return el;
 		};
 
-		// ---- Hover "+" buttons (absolute positioned) ----
-		// These are tiny buttons that sit on the right/bottom edge of each cell
-		// and appear only on hover. No extra columns needed.
 		const mkAddBtn = (kind: 'ac' | 'ar', title: string, anchorCell: HTMLElement, onClick: ()=> void) => {
 			const wrapper = doc.createElement('span');
 			wrapper.contentEditable = 'false';
@@ -131,7 +127,7 @@ class TableWidget extends WidgetType {
 			btn.title = title;
 			btn.tabIndex = -1;
 			btn.onmousedown = (e) => {
-				if (e.button !== 0) return; // left-click only
+				if (e.button !== 0) return;
 				e.preventDefault();
 				e.stopPropagation();
 				onClick();
@@ -152,27 +148,22 @@ class TableWidget extends WidgetType {
 			});
 		};
 
-		// ---- Build header ----
 		const thead = doc.createElement('thead');
 		const headerTr = doc.createElement('tr');
 		for (let c = 0; c < numCols; c++) {
 			const cell = mkCell(table.header.cells[c].content, 0, c, true);
-			// "+" on right edge of every header cell → add column
 			if (!this.readOnly) mkAddColBtn(c, cell);
-			// "+" on bottom edge of first header cell → add row below header
 			if (!this.readOnly && c === 0) mkAddRowBtn(0, cell);
 			headerTr.appendChild(cell);
 		}
 		thead.appendChild(headerTr);
 		tableEl.appendChild(thead);
 
-		// ---- Build body ----
 		const tbody = doc.createElement('tbody');
 		for (let r = 0; r < numBodyRows; r++) {
 			const tr = doc.createElement('tr');
 			for (let c = 0; c < numCols; c++) {
 				const cell = mkCell(table.body[r].cells[c].content, r + 1, c, false);
-				// "+" on bottom edge of first column cell → add row
 				if (!this.readOnly && c === 0) mkAddRowBtn(r + 1, cell);
 				tr.appendChild(cell);
 			}
@@ -213,8 +204,7 @@ class TableWidget extends WidgetType {
 }
 
 const tableTheme = EditorView.theme({
-	// Root — no border, no background, just positioning context
-	[`& .${W}`]: {
+	[`& .${tableContainerClass}`]: {
 		position: 'relative',
 		display: 'block',
 		width: '100%',
@@ -225,12 +215,12 @@ const tableTheme = EditorView.theme({
 		padding: '18px 14px',
 		boxSizing: 'border-box',
 	},
-	[`& .${W} table`]: {
+	[`& .${tableContainerClass} table`]: {
 		borderCollapse: 'collapse',
 		tableLayout: 'auto',
 	},
 	// Selection halo when the document selection covers the whole table.
-	[`& .${W}.cm-tw-selected`]: {
+	[`& .${tableContainerClass}.cm-tw-selected`]: {
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.18))',
 		borderRadius: '4px',
 	},
@@ -249,12 +239,11 @@ const tableTheme = EditorView.theme({
 	[`& .${cellTextClass} a[href]`]: {
 		textDecoration: 'underline',
 	},
-	[`& .${W}.cm-tw-mod-link .${cellTextClass} a[href]`]: {
+	[`& .${tableContainerClass}.cm-tw-mod-link .${cellTextClass} a[href]`]: {
 		cursor: 'pointer',
 	},
 
-	// Cells
-	[`& .${CELL}`]: {
+	[`& .${cellClass}`]: {
 		border: '1px solid var(--joplin-divider-color, #ddd)',
 		padding: '6px 10px',
 		// Narrow columns wrap down to this width, then the table scrolls horizontally instead.
@@ -266,7 +255,7 @@ const tableTheme = EditorView.theme({
 		lineHeight: '1.5',
 		fontSize: 'inherit',
 		fontFamily: 'inherit',
-		position: 'relative', // anchor for + buttons
+		position: 'relative',
 	},
 	// Keep empty cells clickable and preserve whitespace in rendered Markdown.
 	// Matches the nested editor's lineWrapping white-space so text wraps the same when a cell opens.
@@ -275,11 +264,11 @@ const tableTheme = EditorView.theme({
 		cursor: 'text',
 		whiteSpace: 'break-spaces',
 	},
-	[`& .${CELL}:focus-within`]: {
+	[`& .${cellClass}:focus-within`]: {
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.06))',
 		boxShadow: 'inset 0 0 0 2px var(--joplin-color3, #0078ff)',
 	},
-	[`& .${HDR}`]: {
+	[`& .${headerCellClass}`]: {
 		fontWeight: 'bold',
 		backgroundColor: 'var(--joplin-background-color3, #f0f0f0)',
 	},
@@ -303,22 +292,21 @@ const tableTheme = EditorView.theme({
 	// Show add buttons on hover for pointer devices, and on focus for touch devices so
 	// tapping an unfocused cell cannot accidentally hit an invisible "+" button.
 	'@media (hover: hover)': {
-		[`.${CELL}:hover > .cm-tw-ac-wrap`]: {
+		[`.${cellClass}:hover > .cm-tw-ac-wrap`]: {
 			display: 'block',
 		},
-		[`.${CELL}:hover > .cm-tw-ar-wrap`]: {
+		[`.${cellClass}:hover > .cm-tw-ar-wrap`]: {
 			display: 'block',
 		},
 	},
 	'@media (hover: none)': {
-		[`.${CELL}:focus-within > .cm-tw-ac-wrap`]: {
+		[`.${cellClass}:focus-within > .cm-tw-ac-wrap`]: {
 			display: 'block',
 		},
-		[`.${CELL}:focus-within > .cm-tw-ar-wrap`]: {
+		[`.${cellClass}:focus-within > .cm-tw-ar-wrap`]: {
 			display: 'block',
 		},
 	},
-	// "+" button styles (shared)
 	['& .cm-tw-ac, & .cm-tw-ar']: {
 		width: '22px',
 		height: '22px',
