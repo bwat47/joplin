@@ -40,10 +40,10 @@ describe('tableDom', () => {
 		}
 
 		const nested = await openCellByClick(editor, 1, 0);
-		expect(editor.state.doc.toString()).not.toBe(simpleTable);
-		expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
+		expect(editor.state.doc.toString()).toBe(simpleTable);
 		for (const text of ['a', 'longer']) {
 			type(nested, text);
+			expect(editor.dom.querySelector('.cm-tw')).toBe(table);
 			expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
 		}
 	});

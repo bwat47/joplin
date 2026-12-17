@@ -54,7 +54,7 @@ describe('cellEditor', () => {
 			const editor = await createEditor(`Intro\n\n${table}\n${following}`);
 			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
 			const nested = await openCellByClick(editor, 1, 0);
-			expect(editor.state.doc.toString()).toBe(`Intro\n\n${serializeTable(parseTable(table)!)}\n\n${following}`);
+			expect(editor.state.doc.toString()).toBe(`Intro\n\n${table}\n${following}`);
 			type(nested, 'longer');
 			expect(getActiveCell(editor.state)?.tableTo).toBe(editor.state.doc.line(5).to);
 			await rootCommand(editor, tableAddRow);
@@ -86,13 +86,13 @@ describe('cellEditor', () => {
 		expect(cellElement(editor, 1, 1).textContent).toBe('y');
 	});
 
-	test('opening a cell should normalize the table and show its raw Markdown', async () => {
+	test('opening a cell shows raw Markdown without changing the table', async () => {
 		const source = '| **bold** | b |\n|----------|---|\n| x        | y |';
 		const editor = await createEditor(source);
 		const nested = await openCellByClick(editor, 0, 0);
 		expect(nested.state.doc.toString()).toBe('**bold**');
 		expect(cellElement(editor, 0, 0).classList.contains('cm-tw-active')).toBe(true);
-		expect(editor.state.doc.toString()).toBe('| **bold** | b   |\n| -------- | --- |\n| x        | y   |');
+		expect(editor.state.doc.toString()).toBe(source);
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
 	});
 
@@ -101,21 +101,44 @@ describe('cellEditor', () => {
 		{ row: 0, content: '' },
 		{ row: 1, content: 'extra' },
 		{ row: 2, content: '' },
-	])('renders extra columns and normalizes on entry into row $row', async ({ row, content }) => {
+	])('renders extra columns and normalizes on first edit in row $row', async ({ row, content }) => {
 		const editor = await createEditor(wideRowSource);
 		expect(editor.state.doc.toString()).toBe(wideRowSource);
 		expect(cellTextElement(editor, 1, 2).textContent).toBe('extra');
 
 		const nested = await openCellByClick(editor, row, 2);
 		expect(nested.state.doc.toString()).toBe(content);
-		expect(editor.state.doc.toString()).toBe([
-			'| a   | b   |       |',
-			'| --- | --- | ----- |',
-			'| x   | y   | extra |',
-			'| 1   | 2   |       |',
-		].join('\n'));
+		expect(editor.state.doc.toString()).toBe(wideRowSource);
+		const expected = parseTable(wideRowSource)!;
+		[expected.header, ...expected.body][row].cells[2].content += '!';
 		type(nested, '!');
-		expect(editor.state.doc.toString()).toContain(`| ${content}!`);
+		expect(editor.state.doc.toString()).toBe(serializeTable(expected));
+		expect(cellEditor(editor)).toBe(nested);
+	});
+
+	test('navigating to a missing cell leaves the source intact until composition starts', async () => {
+		const source = 'A|B|C\n---|---|---\nx|y';
+		const editor = await createEditor(source);
+		const previous = await openCellByClick(editor, 1, 1);
+		await pressKey(previous, 'Tab');
+		const nested = cellEditor(editor)!;
+		expect(nested.state.doc.length).toBe(0);
+		expect(editor.state.doc.toString()).toBe(source);
+		const blur = jest.fn();
+		nested.contentDOM.addEventListener('blur', blur);
+		nested.dispatch({ ...nested.state.replaceSelection('1'), userEvent: 'input.type.compose' });
+		await flush();
+		expect(editor.state.doc.line(3).text).toBe('| x   | y   | 1   |');
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.hasFocus).toBe(true);
+		expect(blur).not.toHaveBeenCalled();
+		expect(getActiveCell(editor.state)?.needsNormalization).toBe(false);
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(source);
+		expect(nested.state.doc.length).toBe(0);
+		expect(getActiveCell(editor.state)?.needsNormalization).toBe(true);
+		type(nested, '2');
+		expect(editor.state.doc.line(3).text).toBe('| x   | y   | 2   |');
 	});
 
 	test('adding a row before opening a cell preserves extra columns', async () => {
@@ -146,7 +169,7 @@ describe('cellEditor', () => {
 		type(nested, ' ');
 		type(nested, ' ');
 		const edited = editor.state.doc.toString();
-		if (marker === '---') expect(edited).toBe(initial);
+		if (marker === '---') expect(edited).toBe(serializeTable(parseTable(initial)!));
 		expect(nested.state.doc.toString()).toBe('x  ');
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(initial);
@@ -195,7 +218,7 @@ describe('cellEditor', () => {
 		expect(nested.state.doc.toString()).toBe('a\nb');
 		await pressKey(nested, 'Backspace');
 		expect(nested.state.doc.toString()).toBe('ab');
-		expect(editor.state.doc.toString()).toBe(initial);
+		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(initial)!));
 		expect(cellEditor(editor)).toBe(nested);
 		await pressKey(nested, 'Enter');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
@@ -277,10 +300,10 @@ describe('cellEditor', () => {
 	test('root edits outside the active cell or its selection keep literal newlines and pipes', async () => {
 		const editor = await createEditor(`before\n\n${simpleTable}`);
 		await openCellByClick(editor, 1, 0);
-		const normalized = editor.state.doc.toString();
+		const original = editor.state.doc.toString();
 
 		editor.dispatch({ changes: { from: 0, insert: 'a|b\n' } });
-		expect(editor.state.doc.toString()).toBe(`a|b\n${normalized}`);
+		expect(editor.state.doc.toString()).toBe(`a|b\n${original}`);
 
 		const session = getActiveCell(editor.state)!;
 		editor.dispatch({ selection: { anchor: session.tableFrom } });
@@ -299,6 +322,31 @@ describe('cellEditor', () => {
 		await pressKey(nested, 'Enter', { shiftKey: true });
 		expect(nested.state.doc.toString()).toBe('x\na\\|b\nc');
 		expect(editor.state.doc.line(3).text).toContain('x<br>a\\|b<br>c');
+	});
+
+	test('a root insert at a cell endpoint before the first edit is not treated as cell content', async () => {
+		const source = 'A|B\n---|---\nx|y';
+		const editor = await createEditor(source);
+		await openCellByClick(editor, 1, 0);
+		const { tableFrom, from, to } = getActiveCell(editor.state)!;
+		editor.dispatch({ selection: EditorSelection.cursor(tableFrom) });
+		editor.dispatch({ changes: { from: to, insert: 'Z' }, selection: EditorSelection.cursor(from) });
+		expect(editor.state.doc.toString()).toBe('A|B\n---|---\nxZ|y');
+	});
+
+	test('deleting the first header through a root command preserves every body row', async () => {
+		const source = 'A|B\n---|---\nx|y';
+		const editor = await createEditor(source);
+		const nested = await openCellByClick(editor, 0, 0);
+		nested.dispatch({ selection: EditorSelection.range(0, 1) });
+		editor.dispatch(editor.state.replaceSelection(''));
+		await flush();
+		expect(editor.state.doc.toString()).toBe('|     | B   |\n| --- | --- |\n| x   | y   |');
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.state.doc.length).toBe(0);
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(source);
+		expect(nested.state.doc.toString()).toBe('A');
 	});
 
 	test('a trailing backslash should not escape an unpadded delimiter', async () => {
@@ -335,7 +383,7 @@ describe('cellEditor', () => {
 		for (let i = 0; i < 3; i++) {
 			await pressKey(await openCellByClick(editor, 1, 0), 'Escape');
 		}
-		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(source)!));
+		expect(editor.state.doc.toString()).toBe(source);
 	});
 
 	test('switching cells should keep the table mounted and refresh the departing cell', async () => {
@@ -446,7 +494,6 @@ describe('cellEditor', () => {
 	});
 
 	test('arrow keys from the root editor enter an adjacent table', async () => {
-		// Already normalized, so entry does not insert a blank line before 'after'.
 		const editor = await createEditor('before\n| a   | b   |\n| --- | --- |\n| x   | y   |\nafter');
 		focus('cellEditor.test', editor);
 
@@ -543,10 +590,10 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(4).text).toBe('| z   |     |');
 	});
 
-	test.each(['| x |', '| x |||'])('normalization should pad empty or missing cells before editing %s', async row => {
+	test.each(['| x |', '| x |||'])('normalization should pad empty or missing cells on first edit of %s', async row => {
 		const editor = await createEditor(`| a | b | c |\n|---|---|---|\n${row}`);
 		const nested = await openCellByClick(editor, 1, 2);
-		expect(editor.state.doc.line(3).text).toBe('| x   |     |     |');
+		expect(editor.state.doc.line(3).text).toBe(row);
 		type(nested, 'q');
 		expect(editor.state.doc.line(3).text).toBe('| x   |     | q   |');
 		type(nested, 'r');

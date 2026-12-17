@@ -134,7 +134,7 @@ describe('renderInlineMarkdown', () => {
 	});
 
 	// JSDOM has no layout. Supply the DOM caret a browser would return before the
-	// cell is replaced, then check both selections after normalization and focus.
+	// cell is replaced, then check both selections after focus.
 	test.each([
 		{ source: 'x<sup>ab^c</sup>', selector: 'sup', offset: 2 },
 		{ source: '^plain', selector: '.cm-tw-text', offset: 0 },

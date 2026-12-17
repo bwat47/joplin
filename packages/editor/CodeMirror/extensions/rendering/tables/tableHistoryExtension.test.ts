@@ -11,23 +11,21 @@ import { cleanupEditors } from '../../../testing/createTestEditor';
 describe('tableHistoryExtension', () => {
 	afterEach(cleanupEditors);
 
-	test('normalization is a separate undo step and leaves surrounding lines alone', async () => {
+	test('normalization shares the first edit’s undo step and leaves surrounding lines alone', async () => {
 		const source = 'before\n\nA|B\n---|---\nx|y\n\nafter';
 		const editor = await createEditor(source);
 		const nested = await openCellByClick(editor, 1, 1);
-		const formatted = 'before\n\n| A   | B   |\n| --- | --- |\n| x   | y   |\n\nafter';
-		expect(editor.state.doc.toString()).toBe(formatted);
+		expect(editor.state.doc.toString()).toBe(source);
 		type(nested, '12345');
-		expect(editor.state.doc.line(5).text).toBe('| x   | y12345 |');
-		await rootCommand(editor, undo);
+		const formatted = 'before\n\n| A   | B      |\n| --- | ------ |\n| x   | y12345 |\n\nafter';
 		expect(editor.state.doc.toString()).toBe(formatted);
-		expect(cellEditor(editor)).toBe(nested);
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
-		expect(cellEditor(editor)).toBeNull();
-		expect(editor.hasFocus).toBe(true);
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.state.doc.toString()).toBe('y');
 		await rootCommand(editor, redo);
 		expect(editor.state.doc.toString()).toBe(formatted);
+		expect(cellEditor(editor)).toBe(nested);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 	});
@@ -65,7 +63,7 @@ describe('tableHistoryExtension', () => {
 
 		await pressKey(nested, 'Tab');
 		await rootCommand(editor, undo);
-		expect(editor.state.doc.line(3).text).toBe('| one two | y   |');
+		expect(editor.state.doc.line(3).text).toBe('|   one two  | y |');
 		await rootCommand(editor, redo);
 		expect(editor.state.doc.line(3).text).toBe('| one **two** | y   |');
 

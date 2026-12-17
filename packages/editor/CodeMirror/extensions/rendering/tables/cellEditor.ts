@@ -273,8 +273,9 @@ class CellEditorPlugin {
 		const textElement = mounted.cell.querySelector<HTMLElement>(`.${cellTextClass}`);
 		const table = container && tableSourceForContainer(this.view, container);
 		const range = table?.rows[mounted.row]?.cells[mounted.column];
-		if (textElement && range) {
-			renderInlineMarkdown(textElement, this.view.state.doc.sliceString(range.contentFrom, range.contentTo), this.view.state);
+		if (textElement && table) {
+			const content = range ? this.view.state.doc.sliceString(range.contentFrom, range.contentTo) : '';
+			renderInlineMarkdown(textElement, content, this.view.state);
 		}
 	}
 

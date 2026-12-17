@@ -227,7 +227,7 @@ export const tableFromSource = (source: TableSource) => {
 	const { rows, columnCount, delimiter } = source;
 
 	// Pad the rendered table to its widest row without changing the source until
-	// a cell is opened. Extra body cells get empty headers and default alignment.
+	// a cell is edited. Extra body cells get empty headers and default alignment.
 	const [header, ...body] = rows.map(row => {
 		const cells = row.cells.map(cell => ({ content: cellContent(source, cell) }));
 		while (cells.length < columnCount) cells.push({ content: '' });
@@ -290,6 +290,11 @@ const serializeRow = (cells: TableCell[], widths: number[], alignments: ColumnAl
 	return `|${parts.join('|')}|`;
 };
 
+const serializeDelimiter = (widths: number[], alignments: ColumnAlignment[]) => {
+	const parts = widths.map((width, i) => ` ${buildDelimiter(width, alignments[i])} `);
+	return `|${parts.join('|')}|`;
+};
+
 // Convert a Table object back into a Markdown table string.
 // Columns are padded to align pipes.
 export const serializeTable = (table: Table): string => {
@@ -300,8 +305,7 @@ export const serializeTable = (table: Table): string => {
 	lines.push(serializeRow(table.header.cells, widths, table.alignments));
 
 	// Delimiter row
-	const delimiterParts = widths.map((w, i) => ` ${buildDelimiter(w, table.alignments[i])} `);
-	lines.push(`|${delimiterParts.join('|')}|`);
+	lines.push(serializeDelimiter(widths, table.alignments));
 
 	// Body rows
 	for (const row of table.body) {
@@ -317,6 +321,56 @@ interface EditedCell {
 	from: number;
 	to: number;
 }
+
+// Use the original cell boundaries: deleting an outer cell or typing a backslash
+// next to a pipe can make the intermediate Markdown parse as a different table.
+// Emit only layout changes, in coordinates after the content edit.
+export const normalizeAfterEdit = (source: TableSource, active: EditedCell, content: string) => {
+	const table = tableFromSource(source);
+	const rows = [table.header, ...table.body];
+	const edited = rows[active.row].cells[active.column];
+	const contentDelta = content.length - (active.to - active.from);
+	edited.content = content;
+	const widths = computeColumnWidths(table);
+	const changes: TextEdit[] = [];
+	let shift = 0;
+	let paddingDelta = 0;
+	let activeFrom = 0;
+
+	const layout = (from: number, to: number, insert: string) => {
+		if (source.text.slice(from - source.from, to - source.from) === insert) return;
+		changes.push({ from: from + shift, to: to + shift, insert });
+		paddingDelta += insert.length - (to - from);
+	};
+
+	for (const [row, line] of source.rows.entries()) {
+		let pos = line.lineFrom;
+		let gap = '|';
+		for (const [column, cell] of rows[row].cells.entries()) {
+			const { left, right } = cellPadding(cell.content.length, widths[column], table.alignments[column]);
+			gap += ' '.repeat(left);
+			// Missing cells contribute only layout until we reach the edited cell or line end.
+			const range = line.cells[column];
+			if (cell === edited) {
+				layout(pos, active.from, gap);
+				activeFrom = active.from + paddingDelta;
+				shift = contentDelta;
+				pos = active.to;
+				gap = '';
+			} else if (range) {
+				layout(pos, range.contentFrom, gap);
+				pos = range.contentTo;
+				gap = '';
+			}
+			gap += `${' '.repeat(right)}|`;
+		}
+		layout(pos, line.lineTo, gap);
+		if (row === 0) {
+			layout(source.delimiter.lineFrom, source.delimiter.lineTo, serializeDelimiter(widths, table.alignments));
+		}
+	}
+	return { changes, activeFrom, tableTo: source.to + contentDelta + paddingDelta };
+};
 
 // All positions refer to the document after the content edit, before adjusting padding.
 // Only the active cell owns its typed edge spaces. Other cells use their parsed bounds.

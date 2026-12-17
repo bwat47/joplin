@@ -3,7 +3,7 @@ import { markdown as markdownLanguage } from '@codemirror/lang-markdown';
 import { GFM as GithubFlavoredMarkdownExt } from '@lezer/markdown';
 import { forceParsing, syntaxTreeAvailable } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
-import { undo, undoDepth } from '@codemirror/commands';
+import { redo, undo, undoDepth } from '@codemirror/commands';
 import { closeSearchPanel, findNext, findPrevious, openSearchPanel, replaceNext, searchPanelOpen, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
@@ -13,7 +13,7 @@ import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import { cellEditor, cellElement, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors, trackEditor } from '../../../testing/createTestEditor';
-import { TextRange } from '../../../utils/markdown/tableUtils';
+import { parseTable, serializeTable, TextRange } from '../../../utils/markdown/tableUtils';
 
 const searchFor = (editor: EditorView, search: string, replace?: string) => {
 	openSearchPanel(editor);
@@ -125,9 +125,39 @@ describe('tableSearchExtension', () => {
 		type(cellEditor(editor)!, 'pear');
 		await flush();
 		expect(cellEditor(editor)?.state.doc.toString()).toBe('pear');
-		expect(editor.state.doc.toString()).toBe(markdown.replace('apple', 'pear'));
+		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(markdown.replace('apple', 'pear'))!));
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(markdown);
+	});
+
+	test.each([
+		{ row: 'apple|y', replacement: '', expected: '|     | y   |' },
+		{ row: 'x|apple', replacement: '', expected: '| x   |     |' },
+		{ row: 'apple|y', replacement: 'x\\', expected: '| x\\  | y   |' },
+	])('first edit of a search match in $row preserves boundaries and focus with "$replacement"', async ({ row, replacement, expected }) => {
+		const source = `A|B\n---|---\n${row}`;
+		const editor = await createEditor(source);
+		searchFor(editor, 'apple');
+		await rootCommand(editor, closeSearchPanel);
+		focus('tableSearchExtension.test', editor);
+		await rootCommand(editor, findNext);
+		const nested = cellEditor(editor)!;
+		const blur = jest.fn();
+		nested.contentDOM.addEventListener('blur', blur);
+		expect(selected(nested)).toBe('apple');
+		expect(undoDepth(editor.state)).toBe(0);
+		type(nested, replacement);
+		await flush();
+		expect(editor.state.doc.line(3).text).toBe(expected);
+		expect(cellEditor(editor)).toBe(nested);
+		expect(nested.hasFocus).toBe(true);
+		expect(blur).not.toHaveBeenCalled();
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(source);
+		expect(selected(nested)).toBe('apple');
+		await rootCommand(editor, redo);
+		expect(editor.state.doc.line(3).text).toBe(expected);
+		expect(cellEditor(editor)).toBe(nested);
 	});
 
 	test('only reveals the current table and leaves surrounding paragraphs wrapped', async () => {

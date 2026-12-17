@@ -4,11 +4,11 @@ import { EditorView } from '@codemirror/view';
 import { blur, focus } from '@joplin/lib/utils/focusHandler';
 import {
 	adjacentCell, CellLocation, editTable, resolveTableSource,
-	serializeTable, tableFromSource, TableAction, TableSource,
+	TableAction, TableSource,
 	TextRange,
 } from '../utils/markdown/tableUtils';
 import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
-import { readActiveTable } from './tableSource';
+import { needsTableSeparator, readActiveTable } from './tableSource';
 
 // Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
 const handOffFocus = (view: EditorView) => {
@@ -26,11 +26,7 @@ export const openCell = (view: EditorView, table: TableSource, target: CellLocat
 	if (view.state.readOnly) return false;
 
 	const active = getActiveCell(view.state);
-	if (active?.tableFrom !== table.from || active.unnormalized) {
-		const text = serializeTable(tableFromSource(table));
-		if (text !== table.text) return replaceTable(view, table, { text, target, offset, openTarget: true });
-	}
-	const session = createCellSession(table, target);
+	const session = createCellSession(table, target, active?.tableFrom !== table.from || active.needsNormalization);
 	if (!session) return false;
 	handOffFocus(view);
 	view.dispatch({
@@ -72,18 +68,14 @@ interface Replacement {
 	text: string;
 	target: CellLocation | null;
 	openTarget: boolean;
-	offset?: number;
 	origin?: CellLocation;
 }
 
-export const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, offset, origin }: Replacement) => {
+export const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, origin }: Replacement) => {
 	if (view.state.readOnly) return false;
-	// A blank line must separate the table from later text, or the parser absorbs it as rows.
-	const doc = view.state.doc;
-	const next = source.to < doc.length ? doc.lineAt(source.to + 1) : null;
-	const insert = text && next && /\S/.test(next.text) ? `${text}\n` : text;
+	const insert = text && needsTableSeparator(view.state.doc, source.to) ? `${text}\n` : text;
 	const ranges = target && resolveTableSource(text, source.from);
-	const session = ranges && target ? createCellSession(ranges, target) : null;
+	const session = ranges && target ? createCellSession(ranges, target, false) : null;
 	if (target && !session) return false;
 
 	if (openTarget) {
@@ -92,7 +84,7 @@ export const replaceTable = (view: EditorView, source: TableSource, { text, targ
 	}
 	view.dispatch({
 		changes: { from: source.from, to: source.to, insert },
-		selection: session ? cursorFor(session, offset) : undefined,
+		selection: session ? EditorSelection.cursor(session.to) : undefined,
 		effects: openTarget ? (session ? openCellEffect.of(session) : closeCellEffect.of(null)) : undefined,
 		annotations: [structuralTableEdit.of(origin ?? target ?? true), isolateHistory.of('full')],
 		userEvent: 'input.table',

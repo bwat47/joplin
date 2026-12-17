@@ -1,9 +1,10 @@
-import { adjacentCell, alignColumn, CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
+import { adjacentCell, alignColumn, CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
 
 describe('tableUtils', () => {
 
 	const applyEdits = (text: string, edits: TextEdit[]) => {
-		for (const edit of [...edits].sort((a, b) => b.from - a.from)) {
+		// Apply from the end, including edits sharing a position around an empty cell.
+		for (const edit of [...edits].sort((a, b) => a.from - b.from).reverse()) {
 			text = text.slice(0, edit.from) + edit.insert + text.slice(edit.to);
 		}
 		return text;
@@ -25,6 +26,31 @@ describe('tableUtils', () => {
 			'| 1   |   2 | 3   | 4   |',
 		].join('\n'));
 		expect(parseTable(serializeTable(table))).toEqual(table);
+	});
+
+	test.each([
+		{ row: 0, column: 0, content: '' },
+		{ row: 0, column: 2, content: ' missing ' },
+		{ row: 1, column: 1, content: '  ' },
+		{ row: 2, column: 0, content: 'test\\' },
+		{ row: 2, column: 1, content: ' right ' },
+	])('first edit at ($row, $column) changes only layout around cell content', ({ row, column, content }) => {
+		const prefix = 'before\n\n';
+		const text = 'A|B\n:-:|--:\nx|\n1|2|extra';
+		const source = resolveTableSource(text, prefix.length)!;
+		const line = source.rows[row];
+		const cell = line.cells[column];
+		const from = cell?.contentFrom ?? line.lineTo;
+		const to = cell?.contentTo ?? line.lineTo;
+		const { changes, activeFrom, tableTo } = normalizeAfterEdit(source, { row, column, from, to }, content);
+		const edited = applyEdits(prefix + text, [{ from, to, insert: content }]);
+		const result = applyEdits(edited, changes);
+		const expected = parseTable(text)!;
+		[expected.header, ...expected.body][row].cells[column].content = content;
+		expect(result).toBe(prefix + serializeTable(expected));
+		expect(result.length).toBe(tableTo);
+		expect(result.slice(activeFrom, activeFrom + content.length)).toBe(content);
+		expect(changes.every(change => change.to <= from || change.from >= from + content.length)).toBe(true);
 	});
 
 	const header = '| a   | b   |\n| --- | --- |';

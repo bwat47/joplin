@@ -111,8 +111,7 @@ const searchCellSession = (state: EditorState, revealed: TextRange | null) => {
 	const table = tableSourceAt(state, selection.from) ?? (revealed && readTableSource(state.doc, revealed));
 	const target = table && cellAtPosition(table, selection.from, 'ignore');
 	const session = target && createCellSession(table, target);
-	if (!session || !selectionInCell(selection, session)) return null;
-	return { ...session, unnormalized: true };
+	return session && selectionInCell(selection, session) ? session : null;
 };
 
 const cellEffectForSearch = (tr: Transaction, closingRevealed: TextRange | null) => {
@@ -130,8 +129,7 @@ const cellEffectForSearch = (tr: Transaction, closingRevealed: TextRange | null)
 	return session ? openCellEffect.of(session) : close;
 };
 
-// Keep the root search selection intact. Unlike ordinary entry, finding a
-// result must never normalize the table, including compact and ragged rows.
+// Keep the root search selection intact.
 const activateSearchCell = EditorState.transactionExtender.of(tr => {
 	const closingRevealed = searchPanelOpen(tr.state) ? null : getRevealedTable(tr.startState);
 	if (!isSearchNavigation(tr) && !closingRevealed) return null;

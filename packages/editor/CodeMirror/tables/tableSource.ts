@@ -58,6 +58,10 @@ export const tableTreeReady = (state: EditorState, pos: number) => {
 	return !node || isParsedThroughNextLine(state, node.to);
 };
 
+// A blank line keeps the parser from absorbing the following block as table rows.
+export const needsTableSeparator = (doc: Text, tableTo: number) =>
+	tableTo < doc.length && /\S/.test(doc.lineAt(tableTo + 1).text);
+
 export const readTableSource = (doc: Text, { from, to }: TextRange) => {
 	if (from < 0 || to > doc.length || from >= to || doc.lineAt(from).from !== from || doc.lineAt(to).to !== to) return null;
 	return resolveTableSource(doc.sliceString(from, to), from);
