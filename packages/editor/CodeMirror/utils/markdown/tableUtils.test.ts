@@ -133,6 +133,7 @@ describe('tableUtils', () => {
 		'| a | b |',
 		'| a | b |\n| x | y |',
 		'| a | b |\n|---|',
+		'| a | b |\n|---|---|\n\n| 1 | 2 |',
 	])('resolveTableSource should reject invalid tables: %j', (text) => {
 		expect(resolveTableSource(text, 0)).toBeNull();
 		expect(parseTable(text)).toBeNull();

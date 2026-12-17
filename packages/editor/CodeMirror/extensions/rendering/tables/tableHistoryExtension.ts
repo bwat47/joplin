@@ -80,7 +80,7 @@ const restoreHistory = EditorState.transactionExtender.of(tr => {
 		const effects: StateEffect<unknown>[] = [closeCellEffect.of(null)];
 		if (typeof structural === 'object') {
 			tr.changes.iterChangedRanges((_from, _to, start, end) => {
-				const table = resolveTableSource(tr.newDoc.sliceString(start, end), start);
+				const table = resolveTableSource(tr.newDoc.sliceString(start, end).trimEnd(), start);
 				const rows = table?.rows;
 				const row = rows?.[Math.min(structural.row, rows.length - 1)];
 				const cell = row?.cells[Math.min(structural.column, row.cells.length - 1)];

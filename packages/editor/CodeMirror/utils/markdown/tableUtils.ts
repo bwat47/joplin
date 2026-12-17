@@ -131,22 +131,21 @@ export const resolveTableSource = (text: string, offset: number) => {
 	const rows: RowSourceRange[] = [];
 	let lineFrom = offset;
 	let delimiter: RowSourceRange | null = null;
-	let nonBlankLines = 0;
 	let columnCount = 0;
-	for (const line of text.split('\n')) {
+	const lines = text.split('\n');
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i];
+		if (line.trim().length === 0) return null;
 		const lineTo = lineFrom + line.length;
-		if (line.trim().length > 0) {
-			const cells = splitRowSource(line, lineFrom);
-			if (nonBlankLines === 1 && (!isDelimiterRow(line) || cells.length !== columnCount)) {
-				return null;
-			}
-			// The header and delimiter must agree, but body rows may add columns.
-			columnCount = Math.max(columnCount, cells.length);
-			const row = { lineFrom, lineTo, cells };
-			if (nonBlankLines === 1) delimiter = row;
-			else rows.push(row);
-			nonBlankLines++;
+		const cells = splitRowSource(line, lineFrom);
+		if (i === 1 && (!isDelimiterRow(line) || cells.length !== columnCount)) {
+			return null;
 		}
+		// The header and delimiter must agree, but body rows may add columns.
+		columnCount = Math.max(columnCount, cells.length);
+		const row = { lineFrom, lineTo, cells };
+		if (i === 1) delimiter = row;
+		else rows.push(row);
 		lineFrom = lineTo + 1;
 	}
 	return delimiter ? { from: offset, to: offset + text.length, text, rows, columnCount, delimiter } : null;
