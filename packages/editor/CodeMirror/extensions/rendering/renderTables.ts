@@ -1,4 +1,4 @@
-import { EditorView, keymap, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
+import { EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import { cellAtPosition, tableFromSource, TableSource } from '../../utils/markdown/tableUtils';
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
@@ -340,26 +340,30 @@ const tableTheme = EditorView.theme({
 	},
 });
 
+const syncSelectionHighlight = (view: EditorView) => {
+	const sel = view.state.selection.main;
+	for (const c of tableContainers(view)) {
+		const range = tableRangeForContainer(view, c);
+		if (!range) continue;
+		const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
+		c.classList.toggle('cm-tw-selected', covered);
+	}
+};
+
 // View plugin that tags table widget containers with a class when the
 // document selection fully covers their range, so they visually pick up
 // the selection halo (drag-select, Ctrl+A, etc.) like other text would.
-const selectionHighlight = ViewPlugin.fromClass(class {
-	public constructor(view: EditorView) { this.update_(view); }
-	public update(update: ViewUpdate) {
-		if (update.selectionSet || update.docChanged || update.viewportChanged) {
-			this.update_(update.view);
-		}
-	}
-	private update_(view: EditorView) {
-		const sel = view.state.selection.main;
-		for (const c of tableContainers(view)) {
-			const range = tableRangeForContainer(view, c);
-			if (!range) continue;
-			const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
-			c.classList.toggle('cm-tw-selected', covered);
-		}
-	}
-});
+// Runs after docView.update so posAtDOM and newly mounted widgets match view.state.
+// docViewUpdate only fires on redraws, so selection-only updates need the listener.
+const selectionHighlight = [
+	ViewPlugin.fromClass(class {
+		public constructor(view: EditorView) { syncSelectionHighlight(view); }
+		public docViewUpdate(view: EditorView) { syncSelectionHighlight(view); }
+	}),
+	EditorView.updateListener.of(update => {
+		if (update.selectionSet) syncSelectionHighlight(update.view);
+	}),
+];
 
 const renderTables = (context: RenderedContentContext) => {
 	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));

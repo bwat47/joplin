@@ -70,4 +70,20 @@ describe('renderTables', () => {
 		expect(editor.coordsAtPos(editor.state.selection.main.head)).toEqual(caret);
 		expect(coordsAtPos).toHaveBeenCalledWith(3, expect.anything());
 	});
+
+	test('selection highlight updates when an edit shifts a table and selects it', async () => {
+		const editor = await createEditor('| a | b |\n|---|---|\n| 1 | 2 |');
+		const container = () => editor.dom.querySelector<HTMLElement>('.cm-tw')!;
+		expect(container().classList.contains('cm-tw-selected')).toBe(false);
+
+		const prefix = 'Added paragraph before the table\n\n';
+		editor.dispatch({
+			changes: { from: 0, insert: prefix },
+			selection: { anchor: 0, head: prefix.length + editor.state.doc.length },
+		});
+		expect(container().classList.contains('cm-tw-selected')).toBe(true);
+
+		editor.dispatch({ selection: { anchor: 0 } });
+		expect(container().classList.contains('cm-tw-selected')).toBe(false);
+	});
 });
