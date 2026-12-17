@@ -40,7 +40,7 @@ describe('tableUtils', () => {
 		{ action: 'moveColumnLeft', cell: { row: 1, column: 1 }, expected: { text: '| b   | a   |\n| --- | --- |\n| y   | x   |\n| w   | z   |', opensCell: true, target: { row: 1, column: 0 } } },
 		{ action: 'moveColumnRight', cell: { row: 1, column: 1 }, expected: null },
 		{ action: 'deleteRow', cell: { row: 2, column: 1 }, expected: { text: `${header}\n| x   | y   |`, opensCell: false, target: { row: 1, column: 1 } } },
-		{ action: 'deleteRow', cell: { row: 0, column: 0 }, expected: { text: '', opensCell: false, target: null } },
+		{ action: 'deleteRow', cell: { row: 0, column: 1 }, expected: { text: '| x   | y   |\n| --- | --- |\n| z   | w   |', opensCell: false, target: { row: 0, column: 1 } } },
 		{ action: 'deleteColumn', cell: { row: 1, column: 1 }, expected: { text: '| a   |\n| --- |\n| x   |\n| z   |', opensCell: false, target: { row: 1, column: 0 } } },
 	])('editTable $action at row $cell.row, column $cell.column', ({ action, cell, expected }) => {
 		const source = resolveTableSource('| a | b |\n|---|---|\n| x | y |\n| z | w |', 0)!;

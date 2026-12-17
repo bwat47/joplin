@@ -513,7 +513,12 @@ export const editTable = (source: TableSource, { row, column }: CellLocation, ac
 	case 'deleteRow':
 	case 'deleteColumn': {
 		const deletingRow = action === 'deleteRow';
-		if (deletingRow ? row === 0 : table.header.cells.length === 1) return { text: '', opensCell: false, target: null };
+		if (deletingRow && row === 0) {
+			const [promoted, ...body] = table.body;
+			if (!promoted) return { text: '', opensCell: false, target: null };
+			return { text: serializeTable({ ...table, header: promoted, body }), opensCell: false, target: { row, column } };
+		}
+		if (!deletingRow && table.header.cells.length === 1) return { text: '', opensCell: false, target: null };
 		const next = deletingRow ? deleteRow(table, bodyRow) : deleteColumn(table, column);
 		return next && { text: serializeTable(next), opensCell: false, target: clampCellTarget(next, row, column) };
 	}

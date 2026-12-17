@@ -54,11 +54,11 @@ describe('tableCommands', () => {
 		},
 	);
 
-	it('deleting the header preserves an immediately following paragraph', async () => {
+	it('promoting the first body row preserves an immediately following paragraph', async () => {
 		const doc = '| A | B |\n|---|---|\n| 1 | 2 |\nNext paragraph';
 		const editor = await createEditor(doc, EditorSelection.cursor(2), ['Table']);
 		expect(tableDeleteRow(editor)).toBe(true);
-		expect(editor.state.doc.toString()).toBe('\nNext paragraph');
+		expect(editor.state.doc.toString()).toBe('| 1   | 2   |\n| --- | --- |\n\nNext paragraph');
 	});
 
 	it('uses the active cell session when the root selection is elsewhere in the table', async () => {

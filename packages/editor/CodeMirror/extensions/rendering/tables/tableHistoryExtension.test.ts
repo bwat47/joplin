@@ -146,7 +146,7 @@ describe('tableHistoryExtension', () => {
 	});
 
 	test('undo deletion of a whole table returns to its header and redo focuses the root', async () => {
-		const editor = await createEditor('| a   | b   |\n| --- | --- |\n| x   | y   |');
+		const editor = await createEditor('| a   | b   |\n| --- | --- |');
 		await openCellByClick(editor, 0, 1);
 		await rootCommand(editor, tableDeleteRow);
 		expect(editor.state.doc.length).toBe(0);

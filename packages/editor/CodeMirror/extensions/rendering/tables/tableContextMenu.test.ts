@@ -36,6 +36,15 @@ describe('tableContextMenu', () => {
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 	});
 
+	test('deleting the header promotes the first body row and deleting the only row removes the table', async () => {
+		const editor = await createEditor('| a | b |\n|:--|--:|\n| x | y |');
+		await clickContextMenuItem(editor, 0, 1, 'Delete row');
+		expect(editor.state.doc.toString()).toBe('| x   |   y |\n| :-- | --: |');
+
+		await clickContextMenuItem(editor, 0, 1, 'Delete row');
+		expect(editor.state.doc.toString()).toBe('');
+	});
+
 	test('moving a column opens the moved cell and deleting without an active cell leaves the editor closed', async () => {
 		const editor = await createEditor(simpleTable);
 		await clickContextMenuItem(editor, 1, 1, 'Move column left');
