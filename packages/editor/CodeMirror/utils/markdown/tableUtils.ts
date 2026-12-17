@@ -350,7 +350,9 @@ export const normalizeAfterEdit = (source: TableSource, active: EditedCell, cont
 	edited.content = content;
 	const widths = computeColumnWidths(table);
 	const changes: TextEdit[] = [];
+	// pos walks the original source; shift maps it to coordinates after the content edit.
 	let shift = 0;
+	// Changes are applied together, so padding only shifts the returned activeFrom and tableTo, not later change positions.
 	let paddingDelta = 0;
 	let activeFrom = 0;
 
@@ -373,6 +375,7 @@ export const normalizeAfterEdit = (source: TableSource, active: EditedCell, cont
 			const range = line.cells[column];
 			if (cell === edited) {
 				layout(pos, active.from, gap);
+				// contentDelta only affects positions after the edited content.
 				activeFrom = active.from + paddingDelta;
 				shift = contentDelta;
 				pos = active.to;
