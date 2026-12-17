@@ -354,6 +354,8 @@ const selectionHighlight = [
 	}),
 ];
 
+// The root editor owns undo history. Layout changes join the cell edit's transaction so they
+// undo together, and typing keeps the widget DOM and nested editor mounted to avoid breaking IME composition.
 const renderTables = (context: RenderedContentContext) => {
 	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
 	return [

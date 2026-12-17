@@ -5,23 +5,6 @@ import { findPipeEscapes, TextEdit, TextRange } from '../../../utils/markdown/ta
 const cellBreak = '<br>';
 export const cellBreakPattern = /<br[ \t]*\/?>/gi;
 
-// Keep the common prefix and suffix intact when mirroring a root edit into a cell.
-export const minimalTextChange = (current: string, expected: string) => {
-	if (current === expected) return undefined;
-
-	const limit = Math.min(current.length, expected.length);
-	let from = 0;
-	while (from < limit && current[from] === expected[from]) from++;
-
-	let to = current.length;
-	let end = expected.length;
-	while (to > from && end > from && current[to - 1] === expected[end - 1]) {
-		to--;
-		end--;
-	}
-	return { from, to, insert: expected.slice(from, end) };
-};
-
 const breakChanges = (text: string) => {
 	const changes = [];
 	for (const match of text.matchAll(cellBreakPattern)) {

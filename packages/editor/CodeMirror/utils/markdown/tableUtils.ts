@@ -315,6 +315,23 @@ export const serializeTable = (table: Table): string => {
 	return lines.join('\n');
 };
 
+// Preserve positions in the common prefix and suffix of a layout or cell text change.
+export const minimalTextChange = (current: string, expected: string) => {
+	if (current === expected) return undefined;
+
+	const limit = Math.min(current.length, expected.length);
+	let from = 0;
+	while (from < limit && current[from] === expected[from]) from++;
+
+	let to = current.length;
+	let end = expected.length;
+	while (to > from && end > from && current[to - 1] === expected[end - 1]) {
+		to--;
+		end--;
+	}
+	return { from, to, insert: expected.slice(from, end) };
+};
+
 interface EditedCell {
 	row: number;
 	column: number;
@@ -338,8 +355,11 @@ export const normalizeAfterEdit = (source: TableSource, active: EditedCell, cont
 	let activeFrom = 0;
 
 	const layout = (from: number, to: number, insert: string) => {
-		if (source.text.slice(from - source.from, to - source.from) === insert) return;
-		changes.push({ from: from + shift, to: to + shift, insert });
+		const current = source.text.slice(from - source.from, to - source.from);
+		const change = minimalTextChange(current, insert);
+		if (!change) return;
+		const start = from + shift;
+		changes.push({ from: start + change.from, to: start + change.to, insert: change.insert });
 		paddingDelta += insert.length - (to - from);
 	};
 
@@ -370,51 +390,6 @@ export const normalizeAfterEdit = (source: TableSource, active: EditedCell, cont
 		}
 	}
 	return { changes, activeFrom, tableTo: source.to + contentDelta + paddingDelta };
-};
-
-// All positions refer to the document after the content edit, before adjusting padding.
-// Only the active cell owns its typed edge spaces. Other cells use their parsed bounds.
-export const alignColumn = (source: TableSource, active: EditedCell) => {
-	const { column, row } = active;
-	const delimiter = source.delimiter.cells[column];
-	if (!delimiter || source.rows.some(line => !line.cells[column])) {
-		return { changes: [], leftPadding: 0 };
-	}
-	const delimiterText = cellContent(source, delimiter);
-	const alignment = parseAlignment(delimiterText);
-	const cells = source.rows.map((line, index) => {
-		const cell = line.cells[column];
-		return {
-			...cell,
-			from: index === row ? active.from : cell.contentFrom,
-			to: index === row ? active.to : cell.contentTo,
-		};
-	});
-	let width = 3;
-	for (const cell of cells) width = Math.max(width, cell.to - cell.from);
-
-	const changes: TextEdit[] = [];
-	const resize = (from: number, to: number, length: number) => {
-		const delta = length - (to - from);
-		if (delta > 0) changes.push({ from, to: from, insert: ' '.repeat(delta) });
-		if (delta < 0) changes.push({ from, to: from - delta, insert: '' });
-	};
-	let leftPadding = 0;
-	for (const [index, cell] of cells.entries()) {
-		const { left, right } = cellPadding(cell.to - cell.from, width, alignment);
-		if (index === row) leftPadding = left;
-		if (index !== row && cell.from === cell.to) {
-			// An inactive empty cell has a single gap, regardless of alignment.
-			resize(cell.gapFrom, cell.gapTo, width + 2);
-		} else {
-			resize(cell.gapFrom, cell.from, left);
-			resize(cell.to, cell.gapTo, right);
-		}
-		if (index === 0 && delimiterText.length !== width) {
-			changes.push({ from: delimiter.contentFrom, to: delimiter.contentTo, insert: buildDelimiter(width, alignment) });
-		}
-	}
-	return { changes, leftPadding };
 };
 
 // ---------------------------------------------------------------------------

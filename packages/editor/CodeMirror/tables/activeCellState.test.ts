@@ -13,7 +13,7 @@ const openAt = (state: EditorState, row: number, column: number, tableFrom = 0) 
 	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
 	if (!cell) throw new Error('No such cell');
 	return state.update({
-		effects: openCellEffect.of({ tableFrom, tableTo, row, column, opening: {}, needsNormalization: false, from: cell.contentFrom, to: cell.contentTo }),
+		effects: openCellEffect.of({ tableFrom, tableTo, row, column, opening: {}, from: cell.contentFrom, to: cell.contentTo }),
 		selection: EditorSelection.cursor(cell.contentTo),
 	}).state;
 };
@@ -124,9 +124,9 @@ describe('activeCellState', () => {
 	});
 
 	test.each([
-		{ label: 'the trailing padding is removed', spec: (s: EditorState) => {
+		{ label: 'the next cell merges into the active cell', spec: (s: EditorState) => {
 			const { to } = getActiveCell(s)!;
-			return { changes: { from: to, to: to + 1 } };
+			return { changes: { from: to, to: to + 2 } };
 		} },
 		{ label: 'the table is deleted', spec: (s: EditorState) => ({ changes: { from: 0, to: s.doc.length } }) },
 		{ label: 'the cell is replaced from outside', spec: () => ({ changes: { from: 20, to: 27, insert: '| z |' } }) },

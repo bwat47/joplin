@@ -25,8 +25,7 @@ const cursorFor = ({ from, to }: TextRange, offset: number | undefined) => {
 export const openCell = (view: EditorView, table: TableSource, target: CellLocation, offset: number | undefined) => {
 	if (view.state.readOnly) return false;
 
-	const active = getActiveCell(view.state);
-	const session = createCellSession(table, target, active?.tableFrom !== table.from || active.needsNormalization);
+	const session = createCellSession(table, target);
 	if (!session) return false;
 	handOffFocus(view);
 	view.dispatch({
@@ -75,7 +74,7 @@ export const replaceTable = (view: EditorView, source: TableSource, { text, targ
 	if (view.state.readOnly) return false;
 	const insert = text && needsTableSeparator(view.state.doc, source.to) ? `${text}\n` : text;
 	const ranges = target && resolveTableSource(text, source.from);
-	const session = ranges && target ? createCellSession(ranges, target, false) : null;
+	const session = ranges && target ? createCellSession(ranges, target) : null;
 	if (target && !session) return false;
 
 	if (openTarget) {

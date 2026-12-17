@@ -1,4 +1,4 @@
-import { adjacentCell, alignColumn, CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
+import { adjacentCell, CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
 
 describe('tableUtils', () => {
 
@@ -34,7 +34,7 @@ describe('tableUtils', () => {
 		{ row: 1, column: 1, content: '  ' },
 		{ row: 2, column: 0, content: 'test\\' },
 		{ row: 2, column: 1, content: ' right ' },
-	])('first edit at ($row, $column) changes only layout around cell content', ({ row, column, content }) => {
+	])('edit at ($row, $column) changes only layout around cell content', ({ row, column, content }) => {
 		const prefix = 'before\n\n';
 		const text = 'A|B\n:-:|--:\nx|\n1|2|extra';
 		const source = resolveTableSource(text, prefix.length)!;
@@ -51,6 +51,16 @@ describe('tableUtils', () => {
 		expect(result.length).toBe(tableTo);
 		expect(result.slice(activeFrom, activeFrom + content.length)).toBe(content);
 		expect(changes.every(change => change.to <= from || change.from >= from + content.length)).toBe(true);
+	});
+
+	test('typing within the column width removes only the excess padding', () => {
+		const source = resolveTableSource('| wide | b   |\n| ---- | --- |\n| x    | y   |', 0)!;
+		const { contentFrom: from, contentTo: to } = source.rows[1].cells[0];
+		const { changes } = normalizeAfterEdit(source, { row: 1, column: 0, from, to }, 'xy');
+		expect(changes).toHaveLength(1);
+		expect(changes[0].insert).toBe('');
+		const edited = applyEdits(source.text, [{ from: to, to, insert: 'y' }]);
+		expect(edited.slice(changes[0].from, changes[0].to)).toBe(' ');
 	});
 
 	const header = '| a   | b   |\n| --- | --- |';
@@ -76,19 +86,6 @@ describe('tableUtils', () => {
 	it('editTable should remove the table when deleting its only column', () => {
 		const source = resolveTableSource('| a |\n|---|\n| x |', 0)!;
 		expect(editTable(source, { row: 1, column: 0 }, 'deleteColumn')).toEqual({ text: '', opensCell: false, target: null });
-	});
-
-	test.each([
-		{ marker: '---', cell: 'long', expected: '| a    | b |\n| ---- |---|\n| long | y |\n| z    | w |', leftPadding: 1 },
-		{ marker: '--:', cell: 'long', expected: '|    a | b |\n| ---: |---|\n| long | y |\n|    z | w |', leftPadding: 1 },
-		{ marker: '--:', cell: 'x', expected: '|   a | b |\n| --: |---|\n|   x | y |\n|   z | w |', leftPadding: 3 },
-	])('alignColumn should pad a $marker column around the edited cell "$cell"', ({ marker, cell, expected, leftPadding }) => {
-		const text = `|  a  | b |\n| ${marker} |---|\n| ${cell} | y |\n|  z  | w |`;
-		const source = resolveTableSource(text, 0)!;
-		const active = source.rows[1].cells[0];
-		const result = alignColumn(source, { row: 1, column: 0, from: active.contentFrom, to: active.contentTo });
-		expect(applyEdits(text, result.changes)).toBe(expected);
-		expect(result.leftPadding).toBe(leftPadding);
 	});
 
 	test.each([

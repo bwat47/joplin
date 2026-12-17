@@ -1,4 +1,4 @@
-import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { CellLocation, TableSource, TextRange } from '../utils/markdown/tableUtils';
 import { setNoteIdEffect } from '../extensions/selectedNoteIdExtension';
 import { findTableRange, readActiveTable, readTableSource } from './tableSource';
@@ -12,8 +12,6 @@ export interface ActiveCellSession {
 	column: number;
 	from: number;
 	to: number;
-	// The first edit establishes padding and a rectangular source for subsequent column edits.
-	needsNormalization: boolean;
 	// Unique to this opening of a cell. Compared by identity.
 	opening: object;
 }
@@ -26,7 +24,7 @@ const sessionCell = (table: TableSource, { row, column }: CellLocation) => {
 	return line.cells[column] ?? { gapFrom: end, gapTo: end, contentFrom: end, contentTo: end };
 };
 
-export const createCellSession = (table: TableSource, target: CellLocation, needsNormalization = true): ActiveCellSession | null => {
+export const createCellSession = (table: TableSource, target: CellLocation): ActiveCellSession | null => {
 	const cell = sessionCell(table, target);
 	if (!cell) return null;
 	return {
@@ -36,7 +34,6 @@ export const createCellSession = (table: TableSource, target: CellLocation, need
 		column: target.column,
 		from: cell.contentFrom,
 		to: cell.contentTo,
-		needsNormalization,
 		opening: {},
 	};
 };
@@ -57,20 +54,12 @@ export const structuralTableEdit = Annotation.define<StructuralEdit>();
 
 const isLayout = (text: string) => /^[ \t]*$/.test(text);
 
-export const readSessionCell = (doc: Text, session: ActiveCellSession) => {
-	const table = readActiveTable(doc, session);
-	// External edits can remove rows' padding or change the table shape.
-	if (!table) return null;
-	if (!session.needsNormalization && (table.delimiter.cells.length !== table.columnCount || table.rows.some(row => row.cells.length !== table.columnCount))) return null;
-	const cell = sessionCell(table, session);
-	const pad = session.needsNormalization ? 0 : 1;
-	if (!cell || session.from > session.to || session.from < cell.gapFrom + pad || session.to > cell.gapTo - pad) return null;
-	return { table, cell };
-};
-
 const isSessionValid = (state: EditorState, session: ActiveCellSession) => {
-	const cell = readSessionCell(state.doc, session)?.cell;
-	return !!cell && isLayout(state.doc.sliceString(cell.gapFrom, session.from)) && isLayout(state.doc.sliceString(session.to, cell.gapTo));
+	const { doc } = state;
+	const table = readActiveTable(doc, session);
+	const cell = table && sessionCell(table, session);
+	if (!cell || session.from > session.to || session.from < cell.gapFrom || session.to > cell.gapTo) return false;
+	return isLayout(doc.sliceString(cell.gapFrom, session.from)) && isLayout(doc.sliceString(session.to, cell.gapTo));
 };
 
 export const selectionInCell = (range: TextRange, session: ActiveCellSession) => {
@@ -93,7 +82,7 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 
 	if (explicitRange?.normalizedTableTo !== undefined) {
 		const { from, to, normalizedTableTo } = explicitRange;
-		return { ...session, from, to, tableTo: normalizedTableTo, needsNormalization: false };
+		return { ...session, from, to, tableTo: normalizedTableTo };
 	}
 
 	let inside = true;

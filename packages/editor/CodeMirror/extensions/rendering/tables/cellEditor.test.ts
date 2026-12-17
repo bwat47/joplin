@@ -132,13 +132,41 @@ describe('cellEditor', () => {
 		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.hasFocus).toBe(true);
 		expect(blur).not.toHaveBeenCalled();
-		expect(getActiveCell(editor.state)?.needsNormalization).toBe(false);
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(nested.state.doc.length).toBe(0);
-		expect(getActiveCell(editor.state)?.needsNormalization).toBe(true);
 		type(nested, '2');
 		expect(editor.state.doc.line(3).text).toBe('| x   | y   | 2   |');
+	});
+
+	test('editing another column recalculates padding left by typed spaces in the previous cell', async () => {
+		const editor = await createEditor(simpleTable);
+		const first = await openCellByClick(editor, 1, 0);
+		type(first, '    ');
+		const padded = editor.state.doc.toString();
+		expect(editor.state.doc.line(3).text).toBe('| x     | y   |');
+
+		await pressKey(first, 'Tab');
+		const second = cellEditor(editor)!;
+		expect(editor.state.doc.toString()).toBe(padded);
+		type(second, '!');
+		expect(editor.state.doc.toString()).toBe('| a   | b   |\n| --- | --- |\n| x   | y!  |');
+		expect(editor.state.selection.main.head).toBe(editor.state.doc.toString().indexOf('!') + 1);
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(padded);
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
+	});
+
+	test('the next edit restores padding removed outside the active cell', async () => {
+		const editor = await createEditor(simpleTable);
+		const nested = await openCellByClick(editor, 1, 0);
+		type(nested, 'yz');
+		const { to } = getActiveCell(editor.state)!;
+		editor.dispatch({ changes: { from: to, to: to + 1 } });
+		await flush();
+		expect(editor.state.doc.line(3).text).toBe('| xyz| y   |');
+		type(cellEditor(editor)!, '!');
+		expect(editor.state.doc.line(3).text).toBe('| xyz! | y   |');
 	});
 
 	test('adding a row before opening a cell preserves extra columns', async () => {
