@@ -236,6 +236,59 @@ describe('cellEditor', () => {
 		expect((await openCellByClick(editor, 1, 0)).state.doc.toString()).toBe('x\n!y\nz');
 	});
 
+	test('root insertText encodes multiline Markdown in the active cell as one undoable edit', async () => {
+		const editor = await createEditor(simpleTable);
+		const nested = await openCellByClick(editor, 1, 0);
+		const before = editor.state.doc.toString();
+		editor.dispatch(editor.state.replaceSelection('\n\na|b\\|c\n'));
+		await flush();
+
+		const after = editor.state.doc.toString();
+		expect(editor.state.doc.lines).toBe(3);
+		expect(editor.state.doc.line(3).text).toBe('| x<br><br>a\\|b\\|c<br> | y   |');
+		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
+		expect(nested.state.doc.toString()).toBe('x\n\na\\|b\\|c\n');
+		expect(nested.state.selection.main.head).toBe(nested.state.doc.length);
+
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(before);
+		await rootCommand(editor, redo);
+		expect(editor.state.doc.toString()).toBe(after);
+	});
+
+	test('root replacement respects escapes at selection boundaries and preserves existing breaks', async () => {
+		const editor = await createEditor('| a | b |\n|---|---|\n| x\\abc<BR/>z | y |');
+		const nested = await openCellByClick(editor, 1, 0);
+		nested.dispatch({ selection: EditorSelection.range(2, 5) });
+		editor.dispatch(editor.state.replaceSelection('|\nmore'));
+		await flush();
+		expect(editor.state.doc.line(3).text).toContain('x\\|<br>more<BR/>z');
+		expect(nested.state.doc.toString()).toBe('x\\|\nmore\nz');
+		expect(nested.state.selection.main.head).toBe(8);
+	});
+
+	test('root insertion outside a cell keeps literal newlines and pipes', async () => {
+		const editor = await createEditor(`before\n\n${simpleTable}`);
+		editor.dispatch({ selection: { anchor: 0 } });
+		editor.dispatch(editor.state.replaceSelection('a|b\n'));
+		expect(editor.state.doc.toString()).toBe(`a|b\nbefore\n\n${simpleTable}`);
+	});
+
+	test('root edits outside the active cell or its selection keep literal newlines and pipes', async () => {
+		const editor = await createEditor(`before\n\n${simpleTable}`);
+		await openCellByClick(editor, 1, 0);
+		const normalized = editor.state.doc.toString();
+
+		editor.dispatch({ changes: { from: 0, insert: 'a|b\n' } });
+		expect(editor.state.doc.toString()).toBe(`a|b\n${normalized}`);
+
+		const session = getActiveCell(editor.state)!;
+		editor.dispatch({ selection: { anchor: session.tableFrom } });
+		expect(getActiveCell(editor.state)).not.toBeNull();
+		editor.dispatch({ changes: { from: session.from, to: session.to, insert: 'c|d\n' } });
+		expect(editor.state.doc.sliceString(session.from, session.from + 4)).toBe('c|d\n');
+	});
+
 	test('paste preserves consecutive breaks and escapes pipes', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = await openCellByClick(editor, 1, 0);

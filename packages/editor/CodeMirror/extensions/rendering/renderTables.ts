@@ -5,6 +5,7 @@ import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
 import { activeCellField } from '../../tables/activeCellState';
 import { openCell } from '../../tables/tableEditing';
+import { rootCellTextFilter } from './tables/cellText';
 import tableAlignmentExtension from './tables/tableAlignmentExtension';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableSearchExtension from './tables/tableSearchExtension';
@@ -360,6 +361,8 @@ const renderTables = (context: RenderedContentContext) => {
 		activeCellField,
 		tableSearchExtension,
 		tableAlignmentExtension,
+		// Transaction filters run in reverse order. Encode cell text before aligning the table.
+		rootCellTextFilter,
 		tableHistoryExtension,
 		decorations,
 		tableContextMenu,

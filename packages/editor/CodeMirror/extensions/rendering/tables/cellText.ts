@@ -1,6 +1,8 @@
 import { ChangeSet, EditorSelection, EditorState, SelectionRange, Text, Transaction } from '@codemirror/state';
+import { cellSyncAnnotation, changesInCell, getActiveCell, mapSession, openCellEffect, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
 import { findPipeEscapes, TextEdit, TextRange } from '../../../utils/markdown/tableUtils';
 
+const cellBreak = '<br>';
 export const cellBreakPattern = /<br[ \t]*\/?>/gi;
 
 // Keep the common prefix and suffix intact when mirroring a root edit into a cell.
@@ -49,7 +51,7 @@ export const cellText = (state: EditorState, range: TextRange) => {
 			const encoding = current.invertedDesc;
 			const edits: TextEdit[] = [];
 			tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
-				edits.push({ from: encoding.mapPos(from), to: encoding.mapPos(to), insert: inserted.toString().replace(/\n/g, '<br>') });
+				edits.push({ from: encoding.mapPos(from), to: encoding.mapPos(to), insert: inserted.toString().replace(/\n/g, cellBreak) });
 			});
 			const next = ChangeSet.of(edits, source.length).apply(source);
 			const changes = edits.map(({ from, to, insert }) => ({ from: range.from + from, to: range.from + to, insert }));
@@ -63,4 +65,25 @@ export const cellTextFilter = EditorState.transactionFilter.of(tr => {
 	const text = tr.newDoc.toString();
 	const fixes = [...findPipeEscapes(text), ...breakChanges(text)];
 	return fixes.length ? [tr, { changes: fixes, sequential: true }] : tr;
+});
+
+// Commands such as Paste as Markdown replace the root selection directly, bypassing the nested editor.
+export const rootCellTextFilter = EditorState.transactionFilter.of(tr => {
+	if (!tr.docChanged || tr.annotation(cellSyncAnnotation) || tr.annotation(structuralTableEdit)) return tr;
+	const session = getActiveCell(tr.startState);
+	if (!session || tr.effects.some(e => e.is(openCellEffect))) return tr;
+	const selection = tr.startState.selection;
+	if (selection.ranges.length !== 1 || !selectionInCell(selection.main, session) || !changesInCell(tr.changes, session)) return tr;
+
+	// Inspect the whole edited cell because a backslash beside the insertion can escape a pipe.
+	const active = mapSession(session, tr);
+	if (!active) return tr;
+	const text = tr.newDoc.sliceString(active.from, active.to);
+	const fixes = findPipeEscapes(text);
+	for (const match of text.matchAll(/\n/g)) {
+		fixes.push({ from: match.index, to: match.index + 1, insert: cellBreak });
+	}
+	if (!fixes.length) return tr;
+	const changes = fixes.map(({ from, to, insert }) => ({ from: active.from + from, to: active.from + to, insert }));
+	return [tr, { changes, sequential: true }];
 });
