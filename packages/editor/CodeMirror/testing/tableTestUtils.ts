@@ -89,8 +89,10 @@ export const type = (nested: EditorView, text: string) => {
 };
 
 export const pressKey = async (nested: EditorView, key: string, init: KeyboardEventInit = {}) => {
-	nested.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+	nested.contentDOM.dispatchEvent(event);
 	await flush();
+	return event;
 };
 
 export const rootCommand = async (editor: EditorView, command: Command) => {

@@ -89,6 +89,7 @@ interface MountedCell {
 	cell: HTMLElement;
 	host: HTMLElement;
 	editor: EditorView;
+	previousTabIndex: string | null;
 }
 
 interface PendingOpen {
@@ -257,13 +258,19 @@ class CellEditorPlugin {
 			parent: host,
 			dispatchTransactions: (transactions, nestedView) => this.onCellTransactions(transactions, nestedView),
 		});
-		this.mounted = { row: session.row, column: session.column, cell, host, editor };
+		// Keep root.contentDOM out of the tab order while the nested editor is mounted so Shift+Tab
+		// leaves the editor instead of focusing the root and bouncing back via onRootFocus.
+		const previousTabIndex = this.view.contentDOM.getAttribute('tabindex');
+		this.view.contentDOM.setAttribute('tabindex', '-1');
+		this.mounted = { row: session.row, column: session.column, cell, host, editor, previousTabIndex };
 	}
 
 	private unmount() {
 		const mounted = this.mounted;
 		if (!mounted) return;
 		this.mounted = null;
+		if (mounted.previousTabIndex === null) this.view.contentDOM.removeAttribute('tabindex');
+		else this.view.contentDOM.setAttribute('tabindex', mounted.previousTabIndex);
 		mounted.editor.destroy();
 		mounted.host.remove();
 		mounted.cell.classList.remove(activeCellClass);
@@ -372,6 +379,10 @@ class CellEditorPlugin {
 	private createExtensions() {
 		const settings = this.view.state.facet(editorSettingsFacet);
 		const root = this.view;
+		const handleTab = (direction: 1 | -1) => () => {
+			if (root.state.facet(editorSettingsFacet)?.tabMovesFocus) return false;
+			return moveToAdjacentCell(root, direction);
+		};
 		const formattingKeys = settings && !settings.ignoreModifiers
 			? inlineFormattingBindings.map(([key, run]) => ({ key, run: this.rootCommand(run) }))
 			: [];
@@ -402,7 +413,7 @@ class CellEditorPlugin {
 			cellEditorTheme,
 			...editingExtensions,
 			Prec.high(keymap.of([
-				{ key: 'Tab', run: () => moveToAdjacentCell(root, 1), shift: () => moveToAdjacentCell(root, -1) },
+				{ key: 'Tab', run: handleTab(1), shift: handleTab(-1) },
 				{ key: 'Enter', run: nested => isTouchDevice(nested) ? insertNewline(nested) : handleCellEnter(root), shift: insertNewline },
 				{ key: 'Escape', run: () => { closeCell(root); return true; } },
 				{ key: 'ArrowLeft', run: nested => moveCellHorizontally(root, nested, -1) },

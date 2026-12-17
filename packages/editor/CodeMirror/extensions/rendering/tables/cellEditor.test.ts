@@ -6,6 +6,7 @@ import { redo, undo } from '@codemirror/commands';
 import { getActiveCell } from '../../../tables/activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddRow } from '../../../editorCommands/tableCommands';
+import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
@@ -762,5 +763,57 @@ describe('cellEditor', () => {
 		await pressKey(nested, 'Backspace');
 		expect(nested.state.doc.toString()).toBe('xy ');
 		expect(editor.state.doc.line(3).text).toBe('| xy  | z   |');
+	});
+
+	test.each([false, true])('should not intercept Tab when tabMovesFocus is enabled (shiftKey: %s)', async (shiftKey) => {
+		const editor = await createEditor(simpleTable, {
+			settings: { tabMovesFocus: true },
+		});
+		const nested = await openCellByClick(editor, 1, 0);
+
+		const event = await pressKey(nested, 'Tab', { shiftKey });
+		expect(event.defaultPrevented).toBe(false);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+	});
+
+	test('should apply tabMovesFocus changes while a cell is mounted', async () => {
+		const editor = await createEditor(simpleTable, {
+			settings: { tabMovesFocus: true },
+		});
+		const nested = await openCellByClick(editor, 1, 0);
+		const settings = editor.state.facet(editorSettingsFacet)!;
+
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, tabMovesFocus: false }) });
+		await pressKey(nested, 'Tab');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, tabMovesFocus: true }) });
+		const event = await pressKey(cellEditor(editor)!, 'Tab', { shiftKey: true });
+		expect(event.defaultPrevented).toBe(false);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+	});
+
+	test('should remove root contentDOM from tab order while mounted and restore its tabindex', async () => {
+		const editor = await createEditor(simpleTable);
+		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
+
+		const first = await openCellByClick(editor, 1, 0);
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+
+		await pressKey(first, 'Tab');
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+
+		await pressKey(cellEditor(editor)!, 'Escape');
+		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
+
+		// Pre-existing tabindex is preserved across cell switches and restored on close.
+		editor.contentDOM.setAttribute('tabindex', '0');
+		const reopened = await openCellByClick(editor, 1, 0);
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+		await pressKey(reopened, 'Tab');
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+
+		await pressKey(cellEditor(editor)!, 'Escape');
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe('0');
 	});
 });
