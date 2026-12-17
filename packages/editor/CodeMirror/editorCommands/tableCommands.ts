@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tableUtils';
-import { getActiveCell, tableSourceAt } from '../tables/activeCellState';
+import { tableSourceAt } from '../tables/activeCellState';
 import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../tables/tableEditing';
 
 const getTableContext = (state: EditorState) => {
@@ -27,7 +27,7 @@ export const tableDeleteRow = tableCommand('deleteRow');
 export const tableDeleteColumn = tableCommand('deleteColumn');
 
 const moveTableCursor = (view: EditorView, direction: 1 | -1) => {
-	if (getActiveCell(view.state)) return moveToAdjacentCell(view, direction);
+	if (getActiveTable(view.state)) return moveToAdjacentCell(view, direction);
 	const ctx = getTableContext(view.state);
 	if (!ctx) return false;
 	const { source, cell } = ctx;
