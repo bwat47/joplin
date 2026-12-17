@@ -260,8 +260,9 @@ const tableTheme = EditorView.theme({
 	},
 	// Keep empty cells clickable and preserve whitespace in rendered Markdown.
 	// Matches the nested editor's lineWrapping white-space so text wraps the same when a cell opens.
+	// minHeight must match the cell's lineHeight: the nested editor's empty line is one full line box.
 	[`& .${cellTextClass}`]: {
-		minHeight: '1.2em',
+		minHeight: '1.5em',
 		cursor: 'text',
 		whiteSpace: 'break-spaces',
 	},
