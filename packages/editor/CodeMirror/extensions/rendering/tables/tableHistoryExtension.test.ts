@@ -1,11 +1,11 @@
 import { EditorSelection } from '@codemirror/state';
-import { keymap } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
 import { historyKeymap, redo, undo } from '@codemirror/commands';
 import { getActiveCell } from '../../../tables/activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
 import { focus } from '@joplin/lib/utils/focusHandler';
-import { cellEditor, cellElement, cellTextElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, clickContextMenuItem, clickElement, createEditor, nextFrame, openCellByClick, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors } from '../../../testing/createTestEditor';
 
 describe('tableHistoryExtension', () => {
@@ -122,6 +122,27 @@ describe('tableHistoryExtension', () => {
 			expect(editor.state.selection.eq(inserted)).toBe(true);
 			expect(cellEditor(editor)!.hasFocus).toBe(true);
 		}
+	});
+
+	test('redo of a menu edit that separated the table from the next block scrolls to the edited cell', async () => {
+		const scrolled: number[] = [];
+		const source = '| a   | b   |\n| --- | --- |\n| x   | y   |\n| z   | w   |\n# after';
+		const editor = await createEditor(source, {
+			extensions: [EditorView.scrollHandler.of((_view, range) => {
+				scrolled.push(range.head);
+				return true;
+			})],
+		});
+		Object.defineProperty(editor.scrollDOM, 'clientHeight', { value: 200, configurable: true });
+		await clickContextMenuItem(editor, 1, 1, 'Delete row');
+		const edited = editor.state.doc.toString();
+		expect(edited).toBe('| a   | b   |\n| --- | --- |\n| z   | w   |\n\n# after');
+		expect(getActiveCell(editor.state)).toBeNull();
+		await rootCommand(editor, undo);
+		await rootCommand(editor, redo);
+		await nextFrame();
+		expect(editor.state.doc.toString()).toBe(edited);
+		expect(scrolled[scrolled.length - 1]).toBe(edited.indexOf('w'));
 	});
 
 	test('undo deletion of a whole table returns to its header and redo focuses the root', async () => {
