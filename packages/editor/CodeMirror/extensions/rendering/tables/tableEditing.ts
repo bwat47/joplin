@@ -9,6 +9,7 @@ import {
 } from '../../../utils/markdown/tableUtils';
 import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
 import { needsTableSeparator, readActiveTable } from './tableSource';
+import { tableSourceForContainer } from './tableDom';
 
 // Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
 const handOffFocus = (view: EditorView) => {
@@ -70,7 +71,7 @@ interface Replacement {
 	origin: CellLocation | null;
 }
 
-export const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, origin }: Replacement) => {
+const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, origin }: Replacement) => {
 	if (view.state.readOnly) return false;
 	const insert = text && needsTableSeparator(view.state.doc, source.to) ? `${text}\n` : text;
 	const ranges = target && resolveTableSource(text, source.from);
@@ -90,6 +91,16 @@ export const replaceTable = (view: EditorView, source: TableSource, { text, targ
 		scrollIntoView: false,
 	});
 	return true;
+};
+
+export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, action: TableAction) => {
+	const source = tableSourceForContainer(view, container);
+	if (!source) return;
+	const edit = editTable(source, origin, action);
+	if (!edit) return;
+	// Insertions and moves open the target cell. Deletions only follow an active editor.
+	const target = edit.opensCell || getActiveCell(view.state) ? edit.target : null;
+	replaceTable(view, source, { text: edit.text, target, origin, openTarget: true });
 };
 
 // Commands move the root cursor and follow it with the cell editor if active.

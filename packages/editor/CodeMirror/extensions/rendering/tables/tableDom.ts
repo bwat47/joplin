@@ -1,7 +1,6 @@
 import { EditorView } from '@codemirror/view';
-import { getActiveCell, tableRangeAt, tableSourceAt } from './activeCellState';
-import { replaceTable } from './tableEditing';
-import { CellLocation, editTable, TableAction } from '../../../utils/markdown/tableUtils';
+import { tableRangeAt, tableSourceAt } from './activeCellState';
+import { CellLocation } from '../../../utils/markdown/tableUtils';
 
 export const tableContainerClass = 'cm-tw';
 export const cellTextClass = 'cm-tw-text';
@@ -35,16 +34,6 @@ export const findTableContainer = (view: EditorView, tableFrom: number) => {
 
 export const cellElementAt = (container: Element, { row, column }: CellLocation) => {
 	return container.querySelector('table')?.rows[row]?.cells[column] ?? null;
-};
-
-export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, action: TableAction) => {
-	const source = tableSourceForContainer(view, container);
-	if (!source || view.state.readOnly) return;
-	const edit = editTable(source, origin, action);
-	if (!edit) return;
-	// Insertions and moves open the target cell. Deletions only follow an active editor.
-	const target = edit.opensCell || getActiveCell(view.state) ? edit.target : null;
-	replaceTable(view, source, { text: edit.text, target, origin, openTarget: true });
 };
 
 // Shared by successive widgets for the same table to carry height and horizontal scroll

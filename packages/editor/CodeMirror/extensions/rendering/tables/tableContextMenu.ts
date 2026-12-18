@@ -1,6 +1,7 @@
 import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { CellLocation, TableAction } from '../../../utils/markdown/tableUtils';
-import { applyStructuralEdit, tableSourceForContainer } from './tableDom';
+import { tableSourceForContainer } from './tableDom';
+import { applyStructuralEdit } from './tableEditing';
 
 const menuClass = 'cm-tw-ctx';
 const highlightClass = 'cm-tw-hl';
