@@ -33,6 +33,10 @@ export const findTableContainer = (view: EditorView, tableFrom: number) => {
 	return null;
 };
 
+export const cellElementAt = (container: Element, { row, column }: CellLocation) => {
+	return container.querySelector('table')?.rows[row]?.cells[column] ?? null;
+};
+
 export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, action: TableAction) => {
 	const source = tableSourceForContainer(view, container);
 	if (!source || view.state.readOnly) return;

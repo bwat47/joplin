@@ -6,7 +6,7 @@ import { cellAtPosition, CellLocation, TextRange } from '../../../utils/markdown
 import { sourceRangesFacet } from '../utils/makeInlineReplaceExtension';
 import { closeCellEffect, getActiveCell } from './activeCellState';
 import { findTableRange, readTableSource, tableTreeReady } from './tableSource';
-import { findTableContainer } from './tableDom';
+import { cellElementAt, findTableContainer } from './tableDom';
 
 const sourceLine = Decoration.line({ class: 'cm-tw-source' });
 
@@ -139,7 +139,7 @@ const matchOutlinePlugin = ViewPlugin.fromClass(class {
 		if (search?.type !== 'outlined' || this.cell?.isConnected) return;
 		const { tableFrom, target } = search;
 		const container = findTableContainer(view, tableFrom);
-		const cell = container?.querySelector('table')?.rows[target.row]?.cells[target.column];
+		const cell = container && cellElementAt(container, target);
 		if (!cell) return;
 		this.cell = cell;
 		cell.classList.add('cm-tw-match-current');

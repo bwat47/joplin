@@ -11,7 +11,7 @@ import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
-import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
+import { applyStructuralEdit, cellElementAt, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
 import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
@@ -77,9 +77,7 @@ class TableWidget extends WidgetType {
 		// baked into `this.source.rows`, so adding the widget-relative `pos` cancels it out.
 		const location = cellAtPosition(this.source, this.source.from + pos, 'header');
 		if (!location) return null;
-		const table = dom.querySelector('table');
-		const cell = table?.rows[location.row]?.cells[location.column];
-		return cell?.getBoundingClientRect() ?? null;
+		return cellElementAt(dom, location)?.getBoundingClientRect() ?? null;
 	}
 
 	public toDOM(view: EditorView) {

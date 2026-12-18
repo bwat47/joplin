@@ -20,7 +20,7 @@ import { historySelection } from './tableHistoryExtension';
 import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
-import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';
+import { cellElementAt, cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';
 
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
@@ -221,7 +221,7 @@ class CellEditorPlugin {
 		// A viewport or decoration update will reconcile again when the widget is drawn.
 		const container = findTableContainer(this.view, session.tableFrom);
 		if (!container) return false;
-		const cell = container.querySelector<HTMLElement>(`[data-row="${session.row}"][data-col="${session.column}"]`);
+		const cell = cellElementAt(container, session);
 		if (!cell) {
 			// A mounted table renders all its cells synchronously.
 			this.view.dispatch({ effects: closeCellEffect.of(null) });
