@@ -91,15 +91,15 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 	}
 
 	let inside = true;
-	let touchesEndpoint = false;
-	let replacesRange = false;
+	let coversCellFromOutside = false;
 	if (!explicitRange) {
-		tr.changes.iterChangedRanges((fromA, toA) => {
-			if (fromA < session.from || toA > session.to) inside = false;
-			if (fromA === session.from || toA === session.to) touchesEndpoint = true;
-			if (fromA <= session.from && toA >= session.to && (fromA < session.from || toA > session.to)) replacesRange = true;
+		tr.changes.iterChangedRanges((from, to) => {
+			if (from >= session.from && to <= session.to) return;
+			inside = false;
+			coversCellFromOutside ||= from <= session.from && to >= session.to;
 		});
 	}
+	if (coversCellFromOutside) return null;
 
 	// Without outer pipes or padding, editing a cell can also
 	// replace the first or last character of the table.
@@ -109,12 +109,11 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 
 	if (explicitRange) return { ...session, tableFrom, tableTo, from: explicitRange.from, to: explicitRange.to };
 
-	// A coincident endpoint alone does not establish ownership. A root edit at an endpoint
-	// belongs to the cell only when it acts on a selection inside it (formatting, undo, redo).
-	if (inside && (!touchesEndpoint || selectionInCell(tr.startState.selection.main, session))) {
+	// A root edit belongs to the cell only when it acts on a selection inside it
+	// (formatting, undo, redo). Otherwise the endpoints map inward.
+	if (inside && selectionInCell(tr.startState.selection.main, session)) {
 		return { ...session, tableFrom, tableTo, from: tr.changes.mapPos(session.from, -1), to: tr.changes.mapPos(session.to, 1) };
 	}
-	if (replacesRange) return null;
 
 	const from = tr.changes.mapPos(session.from, 1);
 	const to = tr.changes.mapPos(session.to, -1);
