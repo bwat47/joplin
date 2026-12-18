@@ -1,8 +1,8 @@
 import { SyntaxNodeRef } from '@lezer/common';
 import htmlNodeInfo, { HtmlNodeInfo, HtmlSource } from '../../../utils/htmlNodeInfo';
 
-export const supportedInlineHtmlTags = ['sub', 'sup', 'strike', 'span'] as const;
-export type InlineHtmlTagName = typeof supportedInlineHtmlTags[number];
+const supportedInlineHtmlTags = ['sub', 'sup', 'strike', 'span'] as const;
+type InlineHtmlTagName = typeof supportedInlineHtmlTags[number];
 
 const isMatchingTag = (tagName: string, info: HtmlNodeInfo) => {
 	return info.tagName()?.toLowerCase() === tagName;
@@ -41,7 +41,7 @@ export const findClosingTag = (tagName: string, openingTag: SyntaxNodeRef, sourc
 	return cursor;
 };
 
-export const findOpeningTag = (tagName: string, closingTag: SyntaxNodeRef, source: HtmlSource) => {
+const findOpeningTag = (tagName: string, closingTag: SyntaxNodeRef, source: HtmlSource) => {
 	const closingTagInfo = htmlNodeInfo(closingTag, source);
 	// Self-closing?
 	if (closingTagInfo.opening) {
