@@ -273,7 +273,7 @@ class CellEditorPlugin {
 		mounted.editor.destroy();
 		mounted.host.remove();
 		mounted.cell.classList.remove(activeCellClass);
-		if (this.destroyed) return;
+		if (this.destroyed || !mounted.cell.isConnected) return;
 
 		// The widget DOM is kept while cells are edited, so the departing cell is refreshed from source.
 		const container = mounted.cell.closest(`.${tableContainerClass}`);
