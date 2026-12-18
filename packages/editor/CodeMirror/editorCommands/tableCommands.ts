@@ -4,13 +4,16 @@ import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tab
 import { tableSourceAt } from '../tables/activeCellState';
 import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../tables/tableEditing';
 
-const getTableContext = (state: EditorState) => {
-	const active = getActiveTable(state);
-	if (active) return { source: active.table, cell: active.session };
+const getCursorTableContext = (state: EditorState) => {
 	const pos = state.selection.main.head;
 	const source = tableSourceAt(state, pos);
 	const cell = source && cellAtPosition(source, pos, 'ignore');
 	return source && cell ? { source, cell } : null;
+};
+
+const getTableContext = (state: EditorState) => {
+	const active = getActiveTable(state);
+	return active ? { source: active.table, cell: active.session } : getCursorTableContext(state);
 };
 
 const tableCommand = (action: TableAction) => (view: EditorView) => {
@@ -28,7 +31,7 @@ export const tableDeleteColumn = tableCommand('deleteColumn');
 
 const moveTableCursor = (view: EditorView, direction: 1 | -1) => {
 	if (getActiveTable(view.state)) return moveToAdjacentCell(view, direction);
-	const ctx = getTableContext(view.state);
+	const ctx = getCursorTableContext(view.state);
 	if (!ctx) return false;
 	const { source, cell } = ctx;
 
