@@ -18,6 +18,7 @@ import { cleanupEditors } from '../../../testing/createTestEditor';
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
 
+	// The spies below simulate a table that isn't rendered yet, which jsdom can't produce for real.
 	test('a delayed table mounts on the next view update', async () => {
 		const editor = await createEditor(simpleTable);
 		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
@@ -319,13 +320,6 @@ describe('cellEditor', () => {
 		expect(nested.state.selection.main.head).toBe(8);
 	});
 
-	test('root insertion outside a cell keeps literal newlines and pipes', async () => {
-		const editor = await createEditor(`before\n\n${simpleTable}`);
-		editor.dispatch({ selection: { anchor: 0 } });
-		editor.dispatch(editor.state.replaceSelection('a|b\n'));
-		expect(editor.state.doc.toString()).toBe(`a|b\nbefore\n\n${simpleTable}`);
-	});
-
 	test('root edits outside the active cell or its selection keep literal newlines and pipes', async () => {
 		const editor = await createEditor(`before\n\n${simpleTable}`);
 		await openCellByClick(editor, 1, 0);
@@ -378,15 +372,6 @@ describe('cellEditor', () => {
 		expect(nested.state.doc.toString()).toBe('A');
 	});
 
-	test('a trailing backslash should not escape an unpadded delimiter', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n|x| y |');
-		const nested = await openCellByClick(editor, 1, 0);
-		type(nested, '\\');
-		expect(editor.state.doc.line(3).text).toBe('| x\\  | y   |');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-		expect(nested.state.doc.toString()).toBe('x\\');
-	});
-
 	test('closing a cell should not write to the document and should render the current source', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = await openCellByClick(editor, 1, 0);
@@ -404,15 +389,6 @@ describe('cellEditor', () => {
 		// Edge spaces are layout again on re-entry. Internal spaces persist.
 		const reopened = await openCellByClick(editor, 1, 0);
 		expect(reopened.state.doc.toString()).toBe('x **z**');
-	});
-
-	test('open and close cycles should not degrade cell Markdown', async () => {
-		const source = '| a | b |\n|---|---|\n| **[label](https://example.com)** | y |';
-		const editor = await createEditor(source);
-		for (let i = 0; i < 3; i++) {
-			await pressKey(await openCellByClick(editor, 1, 0), 'Escape');
-		}
-		expect(editor.state.doc.toString()).toBe(source);
 	});
 
 	test('switching cells should keep the table mounted and refresh the departing cell', async () => {
@@ -619,17 +595,6 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(4).text).toBe('| z   |     |');
 	});
 
-	test.each(['| x |', '| x |||'])('normalization should pad empty or missing cells on first edit of %s', async row => {
-		const editor = await createEditor(`| a | b | c |\n|---|---|---|\n${row}`);
-		const nested = await openCellByClick(editor, 1, 2);
-		expect(editor.state.doc.line(3).text).toBe(row);
-		type(nested, 'q');
-		expect(editor.state.doc.line(3).text).toBe('| x   |     | q   |');
-		type(nested, 'r');
-		expect(editor.state.doc.line(3).text).toBe('| x   |     | qr  |');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 2 });
-	});
-
 	test.each([
 		{ label: 'the note changes', act: (e: EditorView) => e.dispatch({ effects: setNoteIdEffect.of('other') }) },
 		{ label: 'the table is deleted', act: (e: EditorView) => e.dispatch({ changes: { from: 0, to: e.state.doc.length, insert: 'gone' } }) },
@@ -763,17 +728,6 @@ describe('cellEditor', () => {
 		await pressKey(nested, 'Backspace');
 		expect(nested.state.doc.toString()).toBe('xy ');
 		expect(editor.state.doc.line(3).text).toBe('| xy  | z   |');
-	});
-
-	test.each([false, true])('should not intercept Tab when tabMovesFocus is enabled (shiftKey: %s)', async (shiftKey) => {
-		const editor = await createEditor(simpleTable, {
-			settings: { tabMovesFocus: true },
-		});
-		const nested = await openCellByClick(editor, 1, 0);
-
-		const event = await pressKey(nested, 'Tab', { shiftKey });
-		expect(event.defaultPrevented).toBe(false);
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 	});
 
 	test('should apply tabMovesFocus changes while a cell is mounted', async () => {

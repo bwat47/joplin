@@ -13,7 +13,7 @@ import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import { cellEditor, cellElement, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors, trackEditor } from '../../../testing/createTestEditor';
-import { parseTable, serializeTable, TextRange } from '../../../utils/markdown/tableUtils';
+import { TextRange } from '../../../utils/markdown/tableUtils';
 
 const searchFor = (editor: EditorView, search: string, replace?: string) => {
 	openSearchPanel(editor);
@@ -116,26 +116,14 @@ describe('tableSearchExtension', () => {
 		expect(cellEditor(editor)).toBeNull();
 	});
 
-	test.each(['apple|B\n---|---\nx|y', 'A|B\n---|---\nx|apple', '|A|B|\n|---|---|\n|x|y|apple|'])('editing a search result at an unpadded table edge in %s', async markdown => {
-		const editor = await createEditor(markdown);
-		searchFor(editor, 'apple');
-		await rootCommand(editor, closeSearchPanel);
-		await rootCommand(editor, findNext);
-		expect(editor.state.doc.toString()).toBe(markdown);
-		type(cellEditor(editor)!, 'pear');
-		await flush();
-		expect(cellEditor(editor)?.state.doc.toString()).toBe('pear');
-		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(markdown.replace('apple', 'pear'))!));
-		await rootCommand(editor, undo);
-		expect(editor.state.doc.toString()).toBe(markdown);
-	});
-
 	test.each([
-		{ row: 'apple|y', replacement: '', expected: '|     | y   |' },
-		{ row: 'x|apple', replacement: '', expected: '| x   |     |' },
-		{ row: 'apple|y', replacement: 'x\\', expected: '| x\\  | y   |' },
-	])('first edit of a search match in $row preserves boundaries and focus with "$replacement"', async ({ row, replacement, expected }) => {
-		const source = `A|B\n---|---\n${row}`;
+		{ source: 'apple|B\n---|---\nx|y', replacement: 'pear', expected: '| pear | B   |\n| ---- | --- |\n| x    | y   |' },
+		{ source: 'A|B\n---|---\nx|apple', replacement: 'pear', expected: '| A   | B    |\n| --- | ---- |\n| x   | pear |' },
+		{ source: '|A|B|\n|---|---|\n|x|y|apple|', replacement: 'pear', expected: '| A   | B   |      |\n| --- | --- | ---- |\n| x   | y   | pear |' },
+		{ source: 'A|B\n---|---\napple|y', replacement: '', expected: '| A   | B   |\n| --- | --- |\n|     | y   |' },
+		{ source: 'A|B\n---|---\nx|apple', replacement: '', expected: '| A   | B   |\n| --- | --- |\n| x   |     |' },
+		{ source: 'A|B\n---|---\napple|y', replacement: 'x\\', expected: '| A   | B   |\n| --- | --- |\n| x\\  | y   |' },
+	])('first edit of a search match at an unpadded table edge in $source with "$replacement" preserves boundaries and focus', async ({ source, replacement, expected }) => {
 		const editor = await createEditor(source);
 		searchFor(editor, 'apple');
 		await rootCommand(editor, closeSearchPanel);
@@ -144,11 +132,13 @@ describe('tableSearchExtension', () => {
 		const nested = cellEditor(editor)!;
 		const blur = jest.fn();
 		nested.contentDOM.addEventListener('blur', blur);
+		expect(editor.state.doc.toString()).toBe(source);
 		expect(selected(nested)).toBe('apple');
 		expect(undoDepth(editor.state)).toBe(0);
 		type(nested, replacement);
 		await flush();
-		expect(editor.state.doc.line(3).text).toBe(expected);
+		expect(editor.state.doc.toString()).toBe(expected);
+		expect(nested.state.doc.toString()).toBe(replacement);
 		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.hasFocus).toBe(true);
 		expect(blur).not.toHaveBeenCalled();
@@ -156,7 +146,7 @@ describe('tableSearchExtension', () => {
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(selected(nested)).toBe('apple');
 		await rootCommand(editor, redo);
-		expect(editor.state.doc.line(3).text).toBe(expected);
+		expect(editor.state.doc.toString()).toBe(expected);
 		expect(cellEditor(editor)).toBe(nested);
 	});
 
