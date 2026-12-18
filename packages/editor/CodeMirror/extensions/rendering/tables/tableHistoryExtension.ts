@@ -1,5 +1,5 @@
 import { invertedEffects } from '@codemirror/commands';
-import { EditorSelection, EditorState, StateEffect } from '@codemirror/state';
+import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from '../../../tables/activeCellState';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
@@ -61,17 +61,15 @@ const cellHistory = invertedEffects.of(tr => {
 
 export const historySelection = StateEffect.define<EditorSelection>();
 
+export const restoresCell = (tr: Transaction) => tr.effects.some(effect => effect.is(restoreCell));
+
 // History skips transaction filters. An extender can still supply the scroll
 // target before layout. The view synchronizes the selection after the update.
 const restoreHistory = EditorState.transactionExtender.of(tr => {
 	if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return null;
 	// Grouped edits replay in reverse order, so the last restoreCell effect holds the final cell.
 	const effect = [...tr.effects].reverse().find(effect => effect.is(restoreCell));
-	if (!effect) {
-		// Undoing an ordinary note edit from a cell returns to the root editor.
-		if (getActiveCell(tr.startState) && tr.docChanged) return { effects: closeCellEffect.of(null) };
-		return null;
-	}
+	if (!effect) return null;
 	const { target, structural } = effect.value;
 	const annotations = structuralTableEdit.of(structural);
 	if (!target) {

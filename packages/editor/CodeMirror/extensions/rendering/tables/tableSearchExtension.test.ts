@@ -355,4 +355,29 @@ describe('tableSearchExtension', () => {
 		await flush();
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 0)]);
 	});
+
+	test('undoing and redoing a search-panel replace activates the affected cell', async () => {
+		const markdown = 'Intro\n\n| A | B |\n|---|---|\n| apple | pear |';
+		const editor = await createEditor(markdown);
+		searchFor(editor, 'apple', 'plum');
+		await rootCommand(editor, findNext);
+		await rootCommand(editor, replaceNext);
+		await rootCommand(editor, closeSearchPanel);
+		editor.dispatch({ selection: { anchor: 0 } });
+		await flush();
+		expect(cellEditor(editor)).toBeNull();
+
+		await rootCommand(editor, undo);
+		expect(editor.state.doc.toString()).toBe(markdown);
+		expect(cellEditor(editor)?.state.doc.toString()).toBe('apple');
+		expect(cellElement(editor, 1, 0).contains(cellEditor(editor)!.dom)).toBe(true);
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+
+		// Redoing while another cell is active switches to the affected cell.
+		await clickElement(cellElement(editor, 1, 1));
+		await rootCommand(editor, redo);
+		expect(editor.state.doc.toString()).toBe(markdown.replace('apple', 'plum'));
+		expect(cellEditor(editor)?.state.doc.toString()).toBe('plum');
+		expect(cellElement(editor, 1, 0).contains(cellEditor(editor)!.dom)).toBe(true);
+	});
 });

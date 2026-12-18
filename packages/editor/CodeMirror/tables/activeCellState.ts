@@ -47,6 +47,8 @@ type CellRange = TextRange & { normalizedTableTo?: number };
 export const cellRangeEffect = StateEffect.define<CellRange>();
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
+// Marks cells opened automatically when the selection lands inside a rendered table.
+export const implicitCellOpen = Annotation.define<boolean>();
 // Marks whole-table replacements, which old ranges are never mapped through. The value can be the cell a
 // hover button or menu acted on, used as the scroll target when no cell was open.
 export type StructuralEdit = boolean | CellLocation;

@@ -1,11 +1,10 @@
-import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { searchPanelOpen, setSearchQuery } from '@codemirror/search';
-import { EditorState, MapMode, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { EditorState, MapMode, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { cellAtPosition, CellLocation, TextRange } from '../../../utils/markdown/tableUtils';
 import { sourceRangesFacet } from '../utils/makeInlineReplaceExtension';
-import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, selectionInCell, tableSourceAt } from '../../../tables/activeCellState';
+import { closeCellEffect, getActiveCell } from '../../../tables/activeCellState';
 import { findTableRange, readTableSource, tableTreeReady } from '../../../tables/tableSource';
 import { findTableContainer } from './tableDom';
 
@@ -105,44 +104,15 @@ const tableSearchState = StateField.define<TableSearchState>({
 	],
 });
 
-const searchCellSession = (state: EditorState, revealed: TextRange | null) => {
-	const selection = state.selection.main;
-	// The revealed table can still be read while the parser catches up.
-	const table = tableSourceAt(state, selection.from) ?? (revealed && readTableSource(state.doc, revealed));
-	const target = table && cellAtPosition(table, selection.from, 'ignore');
-	const session = target && createCellSession(table, target);
-	return session && selectionInCell(selection, session) ? session : null;
-};
-
-const cellEffectForSearch = (tr: Transaction, closingRevealed: TextRange | null) => {
-	if (tr.state.readOnly) return null;
-	const active = getActiveCell(tr.startState);
-	const close = active ? closeCellEffect.of(null) : null;
-	if (searchPanelOpen(tr.state)) return close;
-	if (tr.docChanged) return null;
-
-	const selection = tr.newSelection.main;
-	if (tr.newSelection.ranges.length !== 1 || (selection.empty && !closingRevealed)) return close;
-	if (active && selectionInCell(selection, active)) return null;
-
-	const session = searchCellSession(tr.state, closingRevealed);
-	return session ? openCellEffect.of(session) : close;
-};
-
-// Keep the root search selection intact.
-const activateSearchCell = EditorState.transactionExtender.of(tr => {
+// Close the active cell when searching with the panel open so the table can be revealed,
+// and scroll the match into view when closing a revealed table changes its height.
+const searchTableSync = EditorState.transactionExtender.of(tr => {
 	const closingRevealed = searchPanelOpen(tr.state) ? null : getRevealedTable(tr.startState);
-	if (!isSearchNavigation(tr) && !closingRevealed) return null;
-	const cellEffect = cellEffectForSearch(tr, closingRevealed);
-	const effects: StateEffect<unknown>[] = [];
-	if (cellEffect) effects.push(cellEffect);
-	// Re-rendering the revealed table changes its height; scroll the match into view
-	// so CodeMirror does not anchor-drift to the bottom of the document.
-	if (closingRevealed) effects.push(EditorView.scrollIntoView(tr.newSelection.main));
-	if (!effects.length) return null;
-	return cellEffect?.is(openCellEffect)
-		? { effects, annotations: isolateHistory.of('after') }
-		: { effects };
+	if (closingRevealed) return { effects: EditorView.scrollIntoView(tr.newSelection.main) };
+	if (isSearchNavigation(tr) && searchPanelOpen(tr.state) && getActiveCell(tr.startState)) {
+		return { effects: closeCellEffect.of(null) };
+	}
+	return null;
 });
 
 // With the panel closed there is no source view. The nested editor handles
@@ -200,7 +170,7 @@ const matchOutlinePlugin = ViewPlugin.fromClass(class {
 
 const tableSearchExtension = [
 	tableSearchState,
-	activateSearchCell,
+	searchTableSync,
 	matchOutlinePlugin,
 ];
 

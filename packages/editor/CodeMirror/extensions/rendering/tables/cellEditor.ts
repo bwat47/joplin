@@ -12,7 +12,7 @@ import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBra
 import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
+import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
 import { closeCell, moveToAdjacentCell } from '../../../tables/tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
@@ -120,8 +120,7 @@ class CellEditorPlugin {
 		if (!before && !after) return;
 		for (const tr of update.transactions) {
 			if (tr.docChanged || tr.selection) this.restoredSelection = null;
-			const searching = tr.isUserEvent('select.search');
-			if (searching && !after && this.mounted?.editor.hasFocus) this.restoreRootFocus = true;
+			if (tr.isUserEvent('select.search') && !after && this.mounted?.editor.hasFocus) this.restoreRootFocus = true;
 			const history = tr.isUserEvent('undo') || tr.isUserEvent('redo');
 			const session = getActiveCell(tr.state);
 			// History can restore a selection in the same layout without reopening the editor.
@@ -131,7 +130,7 @@ class CellEditorPlugin {
 				const active = this.view.dom.ownerDocument.activeElement;
 				this.pendingOpen = {
 					focusAtRequest: active,
-					background: (searching || history) && this.hasExternalFocus(active),
+					background: (history || !!tr.annotation(implicitCellOpen)) && this.hasExternalFocus(active),
 				};
 			}
 			if (!history) continue;

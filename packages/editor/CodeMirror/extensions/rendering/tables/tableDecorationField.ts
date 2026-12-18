@@ -1,10 +1,13 @@
 import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/view';
-import { EditorState, Range, StateField, Transaction } from '@codemirror/state';
+import { Annotation, EditorState, Range, StateField, Transaction } from '@codemirror/state';
+import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { TableSource } from '../../../utils/markdown/tableUtils';
-import { getActiveCell, cellRangeEffect, structuralTableEdit } from '../../../tables/activeCellState';
+import { setNoteIdEffect } from '../../selectedNoteIdExtension';
+import { cellAtPosition, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
+import { cellRangeEffect, cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, openCellEffect, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
 import { getRevealedTable } from './tableSearchExtension';
+import { restoresCell } from './tableHistoryExtension';
 import { getTableRange, readActiveTable, readTableSource } from '../../../tables/tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
@@ -45,6 +48,60 @@ export const findTableDecoration = (decorations: DecorationSet, pos: number, sid
 	return found as Range<Decoration> | null;
 };
 
+const tableDecorationContaining = (decorations: DecorationSet, from: number, to: number) => {
+	let found: TextRange | null = null;
+	decorations.between(from, to, (decFrom, decTo) => {
+		if (decFrom <= from && to <= decTo) found = { from: decFrom, to: decTo };
+	});
+	return found as TextRange | null;
+};
+
+const isExplicitCellChange = (tr: Transaction) => tr.effects.some(effect =>
+	effect.is(openCellEffect) || effect.is(closeCellEffect) || effect.is(setNoteIdEffect),
+);
+
+// Keep any single selection strictly inside a rendered table widget attached to a cell editor.
+const syncActiveCell = (tableDecorations: StateField<DecorationSet>) => EditorState.transactionExtender.of(tr => {
+	// History restores its own cell snapshot, which keeps typed edge spaces and the pre-normalization cell.
+	if (tr.state.readOnly || tr.annotation(cellSyncAnnotation) || isExplicitCellChange(tr) || restoresCell(tr)) return null;
+	if (tr.newSelection.ranges.length !== 1) return null;
+
+	const sel = tr.newSelection.main;
+	const afterDecorations = tr.state.field(tableDecorations, false);
+	const after = afterDecorations && tableDecorationContaining(afterDecorations, sel.from, sel.to);
+	if (!after) return null;
+
+	// A collapsed caret on the widget boundary sits outside the table (e.g. pos 0 on load,
+	// arrow-key entry points, or root-focus bounce).
+	if (sel.empty && (sel.head === after.from || sel.head === after.to)) return null;
+
+	const active = getActiveCell(tr.state);
+	if (active && selectionInCell(sel, active)) return null;
+
+	// Only activate when the selection/doc moved or the table newly became rendered,
+	// so an unrelated effect does not reopen a cell closed with Escape.
+	if (!tr.selection && !tr.docChanged) {
+		const beforeDecorations = tr.startState.field(tableDecorations, false);
+		const before = beforeDecorations && tableDecorationContaining(beforeDecorations, sel.from, sel.to);
+		if (before && !tr.startState.readOnly) return null;
+	}
+
+	const table = readTableSource(tr.newDoc, after);
+	if (!table) return null;
+
+	const target = cellAtPosition(table, sel.from, sel.empty ? 'header' : 'ignore');
+	const session = target && createCellSession(table, target);
+	if (!session || (!sel.empty && !selectionInCell(sel, session))) {
+		return active ? { effects: closeCellEffect.of(null) } : null;
+	}
+
+	const annotations: Annotation<unknown>[] = [implicitCellOpen.of(true)];
+	if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) {
+		annotations.push(isolateHistory.of('after'));
+	}
+	return { effects: openCellEffect.of(session), annotations };
+});
+
 // The active table keeps its DOM (and the focused cell editor inside it) when every change
 // is inside the active cell or entirely outside the table.
 const canReuseActiveDOM = (tr: Transaction) => {
@@ -83,6 +140,7 @@ const tableDecorationField = (createWidget: CreateTableWidget) => StateField.def
 	provide: f => [
 		EditorView.decorations.from(f),
 		EditorView.atomicRanges.of(view => view.state.field(f)),
+		syncActiveCell(f),
 	],
 });
 
