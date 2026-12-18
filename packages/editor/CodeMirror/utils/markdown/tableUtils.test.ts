@@ -83,9 +83,12 @@ describe('tableUtils', () => {
 		expect(editTable(source, cell, action)).toEqual(expected);
 	});
 
-	it('editTable should remove the table when deleting its only column', () => {
-		const source = resolveTableSource('| a |\n|---|\n| x |', 0)!;
-		expect(editTable(source, { row: 1, column: 0 }, 'deleteColumn')).toEqual({ text: '', opensCell: false, target: null });
+	test.each<{ label: string; markdown: string; cell: CellLocation; action: TableAction; expected: ReturnType<typeof editTable> }>([
+		{ label: 'remove the table when deleting its only column', markdown: '| a |\n|---|\n| x |', cell: { row: 1, column: 0 }, action: 'deleteColumn', expected: { text: '', opensCell: false, target: null } },
+		{ label: 'remove the table when deleting the header of a table with no body rows', markdown: '| a | b |\n|---|---|', cell: { row: 0, column: 1 }, action: 'deleteRow', expected: { text: '', opensCell: false, target: null } },
+		{ label: 'keep column alignment when deleting the header', markdown: '| a | b |\n|:--|--:|\n| x | y |', cell: { row: 0, column: 1 }, action: 'deleteRow', expected: { text: '| x   |   y |\n| :-- | --: |', opensCell: false, target: { row: 0, column: 1 } } },
+	])('editTable should $label', ({ markdown, cell, action, expected }) => {
+		expect(editTable(resolveTableSource(markdown, 0)!, cell, action)).toEqual(expected);
 	});
 
 	test.each([

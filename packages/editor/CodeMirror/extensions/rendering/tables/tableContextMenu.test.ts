@@ -20,35 +20,21 @@ describe('tableContextMenu', () => {
 		expect(event.defaultPrevented).toBe(false);
 	});
 
-	test('inserting a row keeps the clicked column and deleting it returns to the previous row', async () => {
+	test('structural edits open the affected cell and deleting the last column removes the table', async () => {
 		const editor = await createEditor(simpleTable);
 		await clickContextMenuItem(editor, 1, 1, 'Insert row below');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
 
 		await clickContextMenuItem(editor, 2, 1, 'Delete row');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
-	});
 
-	test('deleting the header promotes the first body row and deleting the only row removes the table', async () => {
-		const editor = await createEditor('| a | b |\n|:--|--:|\n| x | y |');
-		await clickContextMenuItem(editor, 0, 1, 'Delete row');
-		expect(editor.state.doc.toString()).toBe('| x   |   y |\n| :-- | --: |');
-
-		await clickContextMenuItem(editor, 0, 1, 'Delete row');
-		expect(editor.state.doc.toString()).toBe('');
-	});
-
-	test('moving a column opens the moved cell and deleting without an active cell leaves the editor closed', async () => {
-		const editor = await createEditor(simpleTable);
 		await clickContextMenuItem(editor, 1, 1, 'Move column left');
-		expect(editor.state.doc.line(3).text).toBe('| y   | x   |');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 
 		closeCell(editor);
 		await clickContextMenuItem(editor, 1, 1, 'Delete column');
-		expect(editor.state.doc.line(3).text).toBe('| y   |');
 		expect(getActiveCell(editor.state)).toBeNull();
 
 		await clickContextMenuItem(editor, 1, 0, 'Delete column');

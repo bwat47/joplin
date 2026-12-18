@@ -2,7 +2,7 @@ import { EditorSelection } from '@codemirror/state';
 import { undo } from '@codemirror/commands';
 import { getActiveCell } from './activeCellState';
 import tableTransactionFilters from './tableTransactionFilters';
-import { activeCellText, applySpec, createTableState, openCellInState, runStateCommand, simpleTable } from '../../../testing/tableTestUtils';
+import { activeCellText, applySpec, createTableState, openCellInState, simpleTable } from '../../../testing/tableTestUtils';
 
 const createState = (doc: string) => createTableState(doc, [tableTransactionFilters]);
 
@@ -23,7 +23,8 @@ describe('tableTransactionFilters', () => {
 		expect(activeCellText(state)).toBe('a\\|b<br>c');
 		expect(state.selection.main.head).toBe(getActiveCell(state)!.to);
 
-		const undone = runStateCommand(state, undo);
+		let undone = state;
+		undo({ state, dispatch: tr => { undone = tr.state; } });
 		expect(undone.doc.toString()).toBe(simpleTable);
 		expect(activeCellText(undone)).toBe('x');
 	});

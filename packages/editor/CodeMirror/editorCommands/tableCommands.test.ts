@@ -1,6 +1,3 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { markdown } from '@codemirror/lang-markdown';
-import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor, { cleanupEditors, trackEditor } from '../testing/createTestEditor';
 import { activeCellField, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
@@ -31,19 +28,6 @@ describe('tableCommands', () => {
 		const table = tableAtCursor(editor.state)!;
 		expect(table.rows).toHaveLength(3);
 		expect(editor.state.selection.main.head).toBe(table.rows[2].cells[0].contentFrom);
-	});
-
-	it('waits for parsing beyond the last row before allowing edits', () => {
-		// Extend the table past CodeMirror's initial parse viewport.
-		const table = `| A | B |\n|---|---|\n| ${'x'.repeat(5000)} | 2 |`;
-		const doc = `${table}\n# Next heading\n\nmore`;
-		const state = EditorState.create({ doc, extensions: [markdown({ extensions: [GFM] })] });
-		expect(syntaxTree(state).topNode.getChild('Table')?.to).toBe(table.length);
-		expect(tableAtCursor(state)).toBeNull();
-
-		ensureSyntaxTree(state, doc.length, 1000);
-		const parsed = state.update({}).state;
-		expect(tableAtCursor(parsed)?.to).toBe(table.length);
 	});
 
 	it.each(['> | A | B |\n> |---|---|\n> | 1 | 2 |', '- | A | B |\n  |---|---|\n  | 1 | 2 |'])(

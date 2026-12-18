@@ -3,7 +3,10 @@ import { cleanupEditors } from '../../testing/createTestEditor';
 import { getActiveCell } from './tables/activeCellState';
 
 describe('renderTables', () => {
-	afterEach(cleanupEditors);
+	afterEach(() => {
+		jest.restoreAllMocks();
+		cleanupEditors();
+	});
 
 	test('table editing controls should be hidden and cells should not open when read-only', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| C | D |', { readOnly: true });

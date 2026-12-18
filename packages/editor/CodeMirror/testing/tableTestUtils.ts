@@ -1,6 +1,6 @@
 import createEditorSettings from '../../testing/createEditorSettings';
 import editorSettingsExtension from '../extensions/editorSettingsExtension';
-import { EditorSelection, EditorState, Extension, SelectionRange, StateCommand, TransactionSpec } from '@codemirror/state';
+import { EditorSelection, EditorState, Extension, TransactionSpec } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history } from '@codemirror/commands';
 import createTestEditor, { trackEditor } from './createTestEditor';
@@ -12,9 +12,7 @@ import { activeCellField, getActiveCell, openCellEffect } from '../extensions/re
 import { readTableSource } from '../extensions/rendering/tables/tableSource';
 
 interface CreateEditorOptions {
-	inlineRenderingEnabled?: boolean;
 	readOnly?: boolean;
-	selection?: SelectionRange | SelectionRange[];
 	expectedTags?: string[];
 	context?: Partial<RenderedContentContext>;
 	settings?: Partial<EditorSettings>;
@@ -28,7 +26,7 @@ export const createEditor = async (
 	options: CreateEditorOptions = {},
 ) => {
 	const settings = createEditorSettings(1);
-	settings.inlineRenderingEnabled = options.inlineRenderingEnabled ?? true;
+	settings.inlineRenderingEnabled = true;
 	Object.assign(settings, options.settings);
 	const context: RenderedContentContext = {
 		resolveImageSrc: async () => '',
@@ -37,7 +35,7 @@ export const createEditor = async (
 	};
 	const editor = await createTestEditor(
 		markdown,
-		options.selection ?? EditorSelection.cursor(0),
+		EditorSelection.cursor(0),
 		options.expectedTags ?? ['TableHeader'],
 		[
 			history(),
@@ -136,10 +134,4 @@ export const applySpec = (state: EditorState, spec: TransactionSpec) => state.up
 export const activeCellText = (state: EditorState) => {
 	const session = getActiveCell(state)!;
 	return state.doc.sliceString(session.from, session.to);
-};
-
-export const runStateCommand = (state: EditorState, command: StateCommand) => {
-	let result = state;
-	command({ state, dispatch: tr => { result = tr.state; } });
-	return result;
 };

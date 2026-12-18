@@ -206,7 +206,7 @@ describe('renderInlineMarkdown', () => {
 
 	test.each([true, false])('uses Markdown decorations in static and active cells (inline preview = %s)', async preview => {
 		const text = '~~strike~~ ==mark== ++insert++ `code` [link](url) end';
-		const editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`, { inlineRenderingEnabled: preview });
+		const editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`, { settings: { inlineRenderingEnabled: preview } });
 		const cell = cellElement(editor, 1, 0);
 		expect(cell.querySelector('del.cm-strike')?.textContent).toBe('strike');
 		expect(cell.querySelector('mark.cm-highlighted')?.textContent).toBe('mark');
@@ -243,7 +243,7 @@ describe('renderInlineMarkdown', () => {
 	});
 
 	test('follows the inline rendering setting without reopening the cell', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n| **bold** end | y |', { inlineRenderingEnabled: false });
+		const editor = await createEditor('| a | b |\n|---|---|\n| **bold** end | y |', { settings: { inlineRenderingEnabled: false } });
 		const nested = await openCellByClick(editor, 1, 0);
 		expect(visibleEditorText(nested)).toBe('**bold** end');
 		const selection = nested.state.selection;

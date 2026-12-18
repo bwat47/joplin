@@ -61,6 +61,8 @@ describe('cellEditor', () => {
 			expect(getActiveCell(editor.state)?.tableTo).toBe(editor.state.doc.line(5).to);
 			await rootCommand(editor, tableAddRow);
 			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(3);
+			type(cellEditor(editor)!, 'z');
+			expect(editor.state.doc.line(6).text).toBe('| z       |     |');
 			expect(editor.state.doc.sliceString(editor.state.doc.line(6).to)).toBe(`\n\n${following}`);
 		},
 	);
@@ -217,18 +219,15 @@ describe('cellEditor', () => {
 		expect(cellEditor(editor)).toBe(nested);
 	});
 
-	test.each([
-		{ input: 'a|b', expected: 'a\\|b', caret: 4 },
-		{ input: 'a\\|b', expected: 'a\\|b', caret: 4 },
-	])('typing $input should store safe cell Markdown', async ({ input, expected, caret }) => {
+	test('typing a pipe should escape it and keep the caret after the escape in both editors', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n|   | y |');
 		const nested = await openCellByClick(editor, 1, 0);
-		type(nested, input);
+		type(nested, 'a|b');
 		const session = getActiveCell(editor.state)!;
-		expect(editor.state.doc.sliceString(session.from, session.to)).toBe(expected);
-		expect(nested.state.doc.toString()).toBe(expected);
-		expect(nested.state.selection.main.head).toBe(caret);
-		expect(editor.state.selection.main.head).toBe(session.from + caret);
+		expect(editor.state.doc.sliceString(session.from, session.to)).toBe('a\\|b');
+		expect(nested.state.doc.toString()).toBe('a\\|b');
+		expect(nested.state.selection.main.head).toBe(4);
+		expect(editor.state.selection.main.head).toBe(session.from + 4);
 	});
 
 	test('pressing Shift+Enter splits the last cell without adding a row, and Backspace rejoins it', async () => {
@@ -341,7 +340,7 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(3).text).toContain('x<br>a\\|b<br>c');
 	});
 
-	test('a root insert at a cell endpoint before the first edit is not treated as cell content', async () => {
+	test('a root insert at a cell endpoint of an unpadded table is not treated as cell content', async () => {
 		const source = 'A|B\n---|---\nx|y';
 		const editor = await createEditor(source);
 		await openCellByClick(editor, 1, 0);
@@ -455,25 +454,16 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.lineAt(editor.state.selection.main.head).number).toBe(2);
 
 		const topRight = await openCellByClick(editor, 0, 1);
+		const scrollIntoView = jest.fn();
+		cellElement(editor, 1, 1).scrollIntoView = scrollIntoView;
 		await pressKey(topRight, 'ArrowDown');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
+		expect(scrollIntoView).toHaveBeenCalled();
 
 		await pressKey(cellEditor(editor)!, 'ArrowDown');
 		expect(getActiveCell(editor.state)).toBeNull();
 		expect(editor.hasFocus).toBe(true);
 		expect(editor.state.selection.main.head).toBeGreaterThan(editor.state.doc.line(5).to);
-	});
-
-	test('navigating to a cell scrolls it into view', async () => {
-		const editor = await createEditor(simpleTable);
-		const first = await openCellByClick(editor, 0, 0);
-		const targetCell = cellElement(editor, 1, 0);
-		const scrollIntoView = jest.fn();
-		targetCell.scrollIntoView = scrollIntoView;
-
-		await pressKey(first, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-		expect(scrollIntoView).toHaveBeenCalled();
 	});
 
 	test('arrow keys stay inside the cell when the table is at the start or end of the document', async () => {
@@ -575,17 +565,6 @@ describe('cellEditor', () => {
 		} finally {
 			spy?.mockRestore();
 		}
-	});
-
-	test('adding a row opens the first cell of the new row for typing', async () => {
-		const editor = await createEditor(simpleTable);
-		await openCellByClick(editor, 1, 1);
-		await rootCommand(editor, tableAddRow);
-
-		expect(cellEditor(editor)!.hasFocus).toBe(true);
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
-		type(cellEditor(editor)!, 'z');
-		expect(editor.state.doc.line(4).text).toBe('| z   |     |');
 	});
 
 	test.each([

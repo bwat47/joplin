@@ -1,3 +1,6 @@
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { markdown } from '@codemirror/lang-markdown';
+import { GFM } from '@lezer/markdown';
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { closeCellEffect, getActiveCell, tableSourceAt } from './activeCellState';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
@@ -98,5 +101,18 @@ describe('activeCellState', () => {
 	])('the session should end when $label', ({ spec }) => {
 		const state = openCellInState(createState('| a | b |\n|---|---|\n| x | y |\n\nAfter'), 1, 0);
 		expect(getActiveCell(applySpec(state, spec(state)))).toBeNull();
+	});
+
+	test('tableSourceAt waits for parsing beyond the last row', () => {
+		// Extend the table past CodeMirror's initial parse viewport.
+		const table = `| A | B |\n|---|---|\n| ${'x'.repeat(5000)} | 2 |`;
+		const doc = `${table}\n# Next heading\n\nmore`;
+		const state = EditorState.create({ doc, extensions: [markdown({ extensions: [GFM] })] });
+		expect(syntaxTree(state).topNode.getChild('Table')?.to).toBe(table.length);
+		expect(tableSourceAt(state, 0)).toBeNull();
+
+		ensureSyntaxTree(state, doc.length, 1000);
+		const parsed = state.update({}).state;
+		expect(tableSourceAt(parsed, 0)?.to).toBe(table.length);
 	});
 });
