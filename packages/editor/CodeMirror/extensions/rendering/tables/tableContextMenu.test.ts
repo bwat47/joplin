@@ -1,21 +1,15 @@
-import { EditorView } from '@codemirror/view';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from './activeCellState';
 import { closeCell } from './tableEditing';
 import { cleanupEditors } from '../../../testing/createTestEditor';
-import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
-
-const openMenu = (editor: EditorView, row: number, column: number) => {
-	cellElement(editor, row, column).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-	return editor.dom.querySelector<HTMLElement>('.cm-tw-ctx');
-};
+import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, openContextMenu, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('tableContextMenu', () => {
 	afterEach(cleanupEditors);
 
 	test('rebuilding the table releases the menu keyboard listener immediately', async () => {
 		const editor = await createEditor(simpleTable);
-		const menu = openMenu(editor, 1, 0)!;
+		const menu = openContextMenu(editor, 1, 0)!;
 		const settings = editor.state.facet(editorSettingsFacet)!;
 		// Changing any setting reconfigures the editor, which rebuilds the table widget.
 		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, markdownMarkEnabled: !settings.markdownMarkEnabled }) });
@@ -66,7 +60,7 @@ describe('tableContextMenu', () => {
 		const nested = (await openCellByClick(editor, 1, 0))!;
 		nested.dispatch({ selection: { anchor: 1 } });
 
-		const menu = openMenu(editor, 1, 0)!;
+		const menu = openContextMenu(editor, 1, 0)!;
 		expect(menu).not.toBeNull();
 		const items = [...menu.querySelectorAll<HTMLElement>('.cm-tw-ctx-item')];
 
@@ -90,7 +84,7 @@ describe('tableContextMenu', () => {
 		expect(editor.dom.querySelector('.cm-tw-hl')).toBeNull();
 		expect(editor.state.doc.toString()).toBe(before);
 
-		openMenu(editor, 1, 0);
+		openContextMenu(editor, 1, 0);
 		await pressKey(nested, 'ArrowDown');
 		await pressKey(nested, 'Enter');
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
@@ -101,15 +95,15 @@ describe('tableContextMenu', () => {
 		const editor = await createEditor(simpleTable);
 		const nested = (await openCellByClick(editor, 1, 0))!;
 
-		expect(openMenu(editor, 1, 0)).not.toBeNull();
+		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
 		await clickElement(nested.contentDOM);
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 
-		expect(openMenu(editor, 1, 0)).not.toBeNull();
+		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
 		type(nested, '!');
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 
-		expect(openMenu(editor, 1, 0)).not.toBeNull();
+		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
 		window.dispatchEvent(new Event('blur'));
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 	});
@@ -117,7 +111,7 @@ describe('tableContextMenu', () => {
 	test('right-clicking a menu item should not execute its action', async () => {
 		const editor = await createEditor(simpleTable);
 		const before = editor.state.doc.toString();
-		const menu = openMenu(editor, 1, 0)!;
+		const menu = openContextMenu(editor, 1, 0)!;
 		const items = menu.querySelectorAll<HTMLElement>('.cm-tw-ctx-item');
 		const target = items[items.length - 1];
 

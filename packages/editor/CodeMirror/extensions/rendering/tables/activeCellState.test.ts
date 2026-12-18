@@ -1,40 +1,16 @@
-import { Compartment, EditorSelection, EditorState, TransactionSpec } from '@codemirror/state';
-import { history, redo, undo } from '@codemirror/commands';
-import { activeCellField, closeCellEffect, getActiveCell, openCellEffect, structuralTableEdit, tableSourceAt } from './activeCellState';
-import { readTableSource } from './tableSource';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
+import { redo, undo } from '@codemirror/commands';
+import { closeCellEffect, getActiveCell, structuralTableEdit, tableSourceAt } from './activeCellState';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
-import { simpleTable } from '../../../testing/tableTestUtils';
+import { activeCellText, applySpec, createTableState, openCellInState, runStateCommand, simpleTable } from '../../../testing/tableTestUtils';
 
 const readOnly = new Compartment();
-const createState = (doc: string) => EditorState.create({ doc, extensions: [activeCellField, history(), readOnly.of([])] });
-
-const openAt = (state: EditorState, row: number, column: number, tableFrom = 0) => {
-	const tableTo = state.doc.line(state.doc.lineAt(tableFrom).number + 2).to;
-	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
-	if (!cell) throw new Error('No such cell');
-	return state.update({
-		effects: openCellEffect.of({ tableFrom, tableTo, row, column, opening: {}, from: cell.contentFrom, to: cell.contentTo }),
-		selection: EditorSelection.cursor(cell.contentTo),
-	}).state;
-};
-
-const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state;
+const createState = (doc: string) => createTableState(doc, [readOnly.of([])]);
 
 // Types at the cursor the way input inside the active cell reaches the root document.
 const typeAt = (state: EditorState, pos: number, text: string) => {
-	state = apply(state, { selection: EditorSelection.cursor(pos) });
-	return apply(state, { changes: { from: pos, insert: text }, selection: EditorSelection.cursor(pos + text.length), userEvent: 'input.type' });
-};
-
-const cellText = (state: EditorState) => {
-	const session = getActiveCell(state)!;
-	return state.doc.sliceString(session.from, session.to);
-};
-
-const runCommand = (state: EditorState, command: typeof undo) => {
-	let result = state;
-	command({ state, dispatch: tr => { result = tr.state; } });
-	return result;
+	state = applySpec(state, { selection: EditorSelection.cursor(pos) });
+	return applySpec(state, { changes: { from: pos, insert: text }, selection: EditorSelection.cursor(pos + text.length), userEvent: 'input.type' });
 };
 
 describe('activeCellState', () => {
@@ -42,56 +18,56 @@ describe('activeCellState', () => {
 		{ label: 'start', atStart: true, insert: 'Q ', expected: '| Q x    | y |', text: 'Q x' },
 		{ label: 'end', atStart: false, insert: ' Q', expected: '| x Q    | y |', text: 'x Q' },
 	])('typing at the $label endpoint should extend the range and keep the padding', ({ atStart, insert, expected, text }) => {
-		let state = openAt(createState('| a    | b |\n|------|---|\n| x    | y |'), 1, 0);
+		let state = openCellInState(createState('| a    | b |\n|------|---|\n| x    | y |'), 1, 0);
 		const session = getActiveCell(state)!;
 		state = typeAt(state, atStart ? session.from : session.to, insert);
 		expect(state.doc.line(3).text).toBe(expected);
-		expect(cellText(state)).toBe(text);
+		expect(activeCellText(state)).toBe(text);
 		expect(state.selection.main.head).toBe(atStart ? session.from + 2 : getActiveCell(state)!.to);
 	});
 
 	test('typing spaces into an empty cell should keep every space in the range', () => {
-		let state = openAt(createState('| a | b |\n|---|---|\n|   | y |'), 1, 0);
+		let state = openCellInState(createState('| a | b |\n|---|---|\n|   | y |'), 1, 0);
 		const session = getActiveCell(state)!;
 		expect(session.from).toBe(session.to);
 		state = typeAt(state, session.from, ' ');
 		state = typeAt(state, getActiveCell(state)!.to, ' ');
 		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n|     | y |');
-		expect(cellText(state)).toBe('  ');
+		expect(activeCellText(state)).toBe('  ');
 		expect(state.selection.main.head).toBe(getActiveCell(state)!.to);
 	});
 
 	test('replacing all cell text and deleting it should keep the session and the surrounding padding', () => {
-		let state = openAt(createState('| a     | b |\n|-------|---|\n|  abc  | y |'), 1, 0);
+		let state = openCellInState(createState('| a     | b |\n|-------|---|\n|  abc  | y |'), 1, 0);
 		const { from, to } = getActiveCell(state)!;
-		state = apply(state, { selection: EditorSelection.range(from, to) });
-		state = apply(state, { changes: { from, to, insert: 'Z' }, selection: EditorSelection.cursor(from + 1), userEvent: 'input.type' });
+		state = applySpec(state, { selection: EditorSelection.range(from, to) });
+		state = applySpec(state, { changes: { from, to, insert: 'Z' }, selection: EditorSelection.cursor(from + 1), userEvent: 'input.type' });
 		expect(state.doc.toString()).toBe('| a     | b |\n|-------|---|\n|  Z  | y |');
-		expect(cellText(state)).toBe('Z');
+		expect(activeCellText(state)).toBe('Z');
 
-		state = apply(state, { changes: { from, to: from + 1 }, selection: EditorSelection.cursor(from), userEvent: 'delete.backward' });
+		state = applySpec(state, { changes: { from, to: from + 1 }, selection: EditorSelection.cursor(from), userEvent: 'delete.backward' });
 		expect(state.doc.toString()).toBe('| a     | b |\n|-------|---|\n|    | y |');
 		expect(getActiveCell(state)).toMatchObject({ from, to: from });
 		expect(state.selection.main).toMatchObject({ anchor: from, head: from });
 	});
 
 	test('undo and redo should restore the cell text and keep the session', () => {
-		let state = openAt(createState(simpleTable), 1, 0);
+		let state = openCellInState(createState(simpleTable), 1, 0);
 		state = typeAt(state, getActiveCell(state)!.to, ' 1');
-		expect(cellText(state)).toBe('x 1');
+		expect(activeCellText(state)).toBe('x 1');
 
-		state = runCommand(state, undo);
+		state = runStateCommand(state, undo);
 		expect(state.doc.toString()).toBe(simpleTable);
-		expect(cellText(state)).toBe('x');
+		expect(activeCellText(state)).toBe('x');
 
-		state = runCommand(state, redo);
+		state = runStateCommand(state, redo);
 		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n| x 1 | y |');
-		expect(cellText(state)).toBe('x 1');
+		expect(activeCellText(state)).toBe('x 1');
 		expect(state.selection.main.head).toBe(getActiveCell(state)!.to);
 	});
 
 	test('the mapped active table remains available without a syntax tree', () => {
-		let state = openAt(createState('| a | b |\n|---|---|\n| x | y |\n# heading | more'), 1, 0);
+		let state = openCellInState(createState('| a | b |\n|---|---|\n| x | y |\n# heading | more'), 1, 0);
 		state = typeAt(state, getActiveCell(state)!.to, 'longer');
 		const source = tableSourceAt(state, state.selection.main.head);
 		expect(source?.to).toBe(state.doc.line(3).to);
@@ -100,26 +76,26 @@ describe('activeCellState', () => {
 	});
 
 	test('edits before the table should map the session', () => {
-		let state = openAt(createState('Intro\n\n| a | b |\n|---|---|\n| x | y |'), 1, 1, 7);
-		state = apply(state, { changes: { from: 0, insert: 'More ' } });
+		let state = openCellInState(createState('Intro\n\n| a | b |\n|---|---|\n| x | y |'), 1, 1, 7);
+		state = applySpec(state, { changes: { from: 0, insert: 'More ' } });
 		expect(getActiveCell(state)).toMatchObject({ tableFrom: 12, tableTo: state.doc.length, row: 1, column: 1 });
-		expect(cellText(state)).toBe('y');
+		expect(activeCellText(state)).toBe('y');
 	});
 
 	test('inserting whitespace at an endpoint from outside the cell should shift the range', () => {
-		let state = openAt(createState(simpleTable), 1, 0);
+		let state = openCellInState(createState(simpleTable), 1, 0);
 		const { from } = getActiveCell(state)!;
-		state = apply(state, { selection: EditorSelection.cursor(0) });
-		state = apply(state, { changes: { from, insert: ' ' } });
-		expect(cellText(state)).toBe('x');
+		state = applySpec(state, { selection: EditorSelection.cursor(0) });
+		state = applySpec(state, { changes: { from, insert: ' ' } });
+		expect(activeCellText(state)).toBe('x');
 		expect(getActiveCell(state)).toMatchObject({ from: from + 1 });
 	});
 
 	test('inserting content at an endpoint from outside the cell should end the session', () => {
-		let state = openAt(createState(simpleTable), 1, 0);
+		let state = openCellInState(createState(simpleTable), 1, 0);
 		const { from } = getActiveCell(state)!;
-		state = apply(state, { selection: EditorSelection.cursor(0) });
-		state = apply(state, { changes: { from, insert: '!' } });
+		state = applySpec(state, { selection: EditorSelection.cursor(0) });
+		state = applySpec(state, { changes: { from, insert: '!' } });
 		expect(getActiveCell(state)).toBeNull();
 	});
 
@@ -137,7 +113,7 @@ describe('activeCellState', () => {
 		{ label: 'the selection leaves the table', spec: () => ({ selection: EditorSelection.cursor(31) }) },
 		{ label: 'an edit moves the selection outside the table', spec: (s: EditorState) => ({ changes: { from: s.doc.length, insert: '!' }, selection: EditorSelection.cursor(s.doc.length + 1) }) },
 	])('the session should end when $label', ({ spec }) => {
-		const state = openAt(createState('| a | b |\n|---|---|\n| x | y |\n\nAfter'), 1, 0);
-		expect(getActiveCell(apply(state, spec(state)))).toBeNull();
+		const state = openCellInState(createState('| a | b |\n|---|---|\n| x | y |\n\nAfter'), 1, 0);
+		expect(getActiveCell(applySpec(state, spec(state)))).toBeNull();
 	});
 });

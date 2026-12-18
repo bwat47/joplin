@@ -1,6 +1,6 @@
 import createEditorSettings from '../../testing/createEditorSettings';
 import editorSettingsExtension from '../extensions/editorSettingsExtension';
-import { EditorSelection, EditorState, Extension, SelectionRange } from '@codemirror/state';
+import { EditorSelection, EditorState, Extension, SelectionRange, StateCommand, TransactionSpec } from '@codemirror/state';
 import { Command, EditorView } from '@codemirror/view';
 import { history } from '@codemirror/commands';
 import createTestEditor, { trackEditor } from './createTestEditor';
@@ -8,6 +8,8 @@ import renderTables from '../extensions/rendering/renderTables';
 import { RenderedContentContext } from '../extensions/rendering/types';
 import { EditorSettings } from '../../types';
 import { cellTextClass } from '../extensions/rendering/tables/tableDom';
+import { activeCellField, getActiveCell, openCellEffect } from '../extensions/rendering/tables/activeCellState';
+import { readTableSource } from '../extensions/rendering/tables/tableSource';
 
 interface CreateEditorOptions {
 	inlineRenderingEnabled?: boolean;
@@ -73,9 +75,14 @@ export const clickElement = async (element: Element, init: MouseEventInit = {}) 
 	await flush();
 };
 
-export const clickContextMenuItem = async (editor: EditorView, row: number, column: number, label: string) => {
+export const openContextMenu = (editor: EditorView, row: number, column: number) => {
 	cellElement(editor, row, column).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-	const item = [...editor.dom.querySelectorAll('.cm-tw-ctx-item')].find(el => el.textContent?.includes(label))!;
+	return editor.dom.querySelector<HTMLElement>('.cm-tw-ctx');
+};
+
+export const clickContextMenuItem = async (editor: EditorView, row: number, column: number, label: string) => {
+	const menu = openContextMenu(editor, row, column)!;
+	const item = [...menu.querySelectorAll('.cm-tw-ctx-item')].find(el => el.textContent?.includes(label))!;
 	await clickElement(item);
 };
 
@@ -98,4 +105,41 @@ export const pressKey = async (nested: EditorView, key: string, init: KeyboardEv
 export const rootCommand = async (editor: EditorView, command: Command) => {
 	command(editor);
 	await flush();
+};
+
+export const createTableState = (doc: string, extensions: Extension[] = []) => EditorState.create({
+	doc,
+	extensions: [activeCellField, history(), ...extensions],
+});
+
+// A state without a Markdown parser ends the table at the last consecutive line that starts with a pipe.
+const tableEnd = (state: EditorState, tableFrom: number) => {
+	let line = state.doc.lineAt(tableFrom);
+	while (line.number < state.doc.lines && state.doc.line(line.number + 1).text.startsWith('|')) {
+		line = state.doc.line(line.number + 1);
+	}
+	return line.to;
+};
+
+export const openCellInState = (state: EditorState, row: number, column: number, tableFrom = 0) => {
+	const tableTo = tableEnd(state, tableFrom);
+	const cell = readTableSource(state.doc, { from: tableFrom, to: tableTo })?.rows[row]?.cells[column];
+	if (!cell) throw new Error('No such cell');
+	return state.update({
+		effects: openCellEffect.of({ tableFrom, tableTo, row, column, opening: {}, from: cell.contentFrom, to: cell.contentTo }),
+		selection: EditorSelection.cursor(cell.contentTo),
+	}).state;
+};
+
+export const applySpec = (state: EditorState, spec: TransactionSpec) => state.update(spec).state;
+
+export const activeCellText = (state: EditorState) => {
+	const session = getActiveCell(state)!;
+	return state.doc.sliceString(session.from, session.to);
+};
+
+export const runStateCommand = (state: EditorState, command: StateCommand) => {
+	let result = state;
+	command({ state, dispatch: tr => { result = tr.state; } });
+	return result;
 };
