@@ -28,7 +28,9 @@ const buildDecorations = (state: EditorState, createWidget: CreateTableWidget, p
 	if (active) addTable(active, !!activeWidget);
 	syntaxTree(state).iterate({
 		enter: node => {
-			if (node.name !== 'Table') return true;
+			// Nested tables aren't rendered (see getTableRange), so only top-level blocks are visited.
+			if (node.name === 'Document') return true;
+			if (node.name !== 'Table') return false;
 			if (active && node.from <= active.to && node.to >= active.from) return false;
 			const range = getTableRange(state, node.node);
 			if (range && range.from === revealed?.from) return false;
