@@ -30,7 +30,8 @@ export const tableDeleteRow = tableCommand('deleteRow');
 export const tableDeleteColumn = tableCommand('deleteColumn');
 
 const moveTableCursor = (view: EditorView, direction: 1 | -1) => {
-	if (getActiveTable(view.state)) return moveToAdjacentCell(view, direction);
+	const active = getActiveTable(view.state);
+	if (active) return moveToAdjacentCell(view, direction, active);
 	const ctx = getCursorTableContext(view.state);
 	if (!ctx) return false;
 	const { source, cell } = ctx;

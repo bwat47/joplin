@@ -109,8 +109,7 @@ export const getActiveTable = (state: EditorState) => {
 	return session && table ? { session, table } : null;
 };
 
-export const moveToAdjacentCell = (view: EditorView, direction: 1 | -1) => {
-	const active = getActiveTable(view.state);
+export const moveToAdjacentCell = (view: EditorView, direction: 1 | -1, active = getActiveTable(view.state)) => {
 	if (!active) return false;
 	const { session, table } = active;
 
