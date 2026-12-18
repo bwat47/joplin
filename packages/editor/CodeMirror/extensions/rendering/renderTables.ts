@@ -11,16 +11,29 @@ import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
-import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainers, TableHeight, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
+import { applyStructuralEdit, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
 import { enterTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 const cellClass = 'cm-tw-c';
 const headerCellClass = 'cm-tw-h';
 
+// Restores each rebuilt table's saved offset once its DOM is attached, before the
+// active cell scrolls into view.
+const tableScroll = ViewPlugin.fromClass(class {
+	public rebuilt = new Map<TableWidgetState, HTMLElement>();
+
+	public docViewUpdate() {
+		for (const [state, container] of this.rebuilt) {
+			if (state.scrollLeft) container.scrollLeft = state.scrollLeft;
+		}
+		this.rebuilt.clear();
+	}
+});
+
 class TableWidget extends WidgetType {
-	// Widgets that reuse a table DOM must also share its live measurement.
-	private readonly measurement: TableHeight;
+	// Widgets that reuse a table DOM must also share its live state.
+	private readonly widgetState: TableWidgetState;
 
 	public constructor(
 		private source: TableSource,
@@ -31,26 +44,26 @@ class TableWidget extends WidgetType {
 		private reuseActiveDOM: boolean,
 	) {
 		super();
-		this.measurement = previous instanceof TableWidget ? previous.measurement : new TableHeight();
+		this.widgetState = previous instanceof TableWidget ? previous.widgetState : new TableWidgetState();
 	}
 
 	public eq(other: TableWidget) {
 		// CodeMirror can recycle DOM between identical tables as they scroll in and out
-		// of view. Its ResizeObserver must still write to this table's measurement.
-		if (this.measurement !== other.measurement) return false;
+		// of view. Its ResizeObserver must still write to this table's state.
+		if (this.widgetState !== other.widgetState) return false;
 		return this.source.text === other.source.text && this.readOnly === other.readOnly && this.settings === other.settings;
 	}
 
 	public updateDOM(dom: HTMLElement, _view: EditorView, previous: TableWidget) {
-		return this.reuseActiveDOM && this.measurement === previous.measurement && !!dom.querySelector(`.${activeCellClass}`);
+		return this.reuseActiveDOM && this.widgetState === previous.widgetState && !!dom.querySelector(`.${activeCellClass}`);
 	}
 
 	public get estimatedHeight() {
-		return this.measurement.estimate;
+		return this.widgetState.estimate;
 	}
 
 	public destroy(dom: HTMLElement) {
-		this.measurement.stopObserving(dom);
+		this.widgetState.stopObserving(dom);
 	}
 
 	// CodeMirror passes a position relative to this widget. Prefer exact caret
@@ -172,7 +185,8 @@ class TableWidget extends WidgetType {
 		tableEl.appendChild(tbody);
 		container.appendChild(tableEl);
 
-		this.measurement.observe(container);
+		this.widgetState.observe(container);
+		view.plugin(tableScroll)?.rebuilt.set(this.widgetState, container);
 
 		container.addEventListener('mousedown', (e) => {
 			// Scrollbar clicks must not move focus out of the active cell editor. A right click
@@ -366,6 +380,7 @@ const renderTables = (context: RenderedContentContext) => {
 		tableHistoryExtension,
 		decorations,
 		tableContextMenu,
+		tableScroll,
 		cellEditorPlugin,
 		selectionHighlight,
 		keymap.of([

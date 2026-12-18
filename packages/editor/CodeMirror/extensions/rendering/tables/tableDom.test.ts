@@ -1,6 +1,7 @@
 import { redo, undo } from '@codemirror/commands';
-import { createEditor, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
+import { createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors } from '../../../testing/createTestEditor';
+import { applyStructuralEdit } from './tableDom';
 
 describe('tableDom', () => {
 	afterEach(cleanupEditors);
@@ -11,6 +12,35 @@ describe('tableDom', () => {
 		const second = editor.lineBlockAt(editor.state.doc.length).widget!;
 		// CodeMirror can recycle an equal widget's DOM when scrolling between tables.
 		expect(first.eq(second)).toBe(false);
+	});
+
+	test('structural edits, undo and redo preserve horizontal scroll independently for each table', async () => {
+		const editor = await createEditor(`${simpleTable}\n\n${simpleTable}`);
+		const tables = () => editor.dom.querySelectorAll<HTMLElement>('.cm-tw');
+		tables()[1].scrollLeft = 75;
+		const insert = () => applyStructuralEdit(editor, tables()[0], { row: 1, column: 0 }, 'insertRowBelow');
+		for (const [command, offset] of [[insert, 120], [undo, 60], [redo, 0]] as const) {
+			const previous = tables()[0];
+			previous.scrollLeft = offset;
+			command(editor);
+			expect(tables()[0]).not.toBe(previous);
+			expect(tables()[0].scrollLeft).toBe(offset);
+			expect(tables()[1].scrollLeft).toBe(75);
+			await flush();
+		}
+	});
+
+	test('editing both tables in one transaction keeps each table\'s own horizontal scroll', async () => {
+		const editor = await createEditor(`${simpleTable}\n\n${simpleTable}`);
+		const tables = () => [...editor.dom.querySelectorAll<HTMLElement>('.cm-tw')];
+		const previous = tables();
+		previous[0].scrollLeft = 40;
+		previous[1].scrollLeft = 90;
+		const x = simpleTable.indexOf('x');
+		editor.dispatch({ changes: [{ from: x, insert: 'more' }, { from: simpleTable.length + 2 + x, insert: 'other' }] });
+		expect(tables()[0]).not.toBe(previous[0]);
+		expect(tables()[1]).not.toBe(previous[1]);
+		expect(tables().map(table => table.scrollLeft)).toEqual([40, 90]);
 	});
 
 	test('direct edits, undo and redo use the latest mounted height before resize callbacks', async () => {

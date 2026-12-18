@@ -33,29 +33,21 @@ export const findTableContainer = (view: EditorView, tableFrom: number) => {
 	return null;
 };
 
-const restoreScrollAfterRebuild = (view: EditorView, container: HTMLElement, from: number) => {
-	const scrollLeft = container.scrollLeft;
-	if (scrollLeft <= 0) return;
-	container.ownerDocument.defaultView?.requestAnimationFrame(() => {
-		const rebuilt = findTableContainer(view, from);
-		if (rebuilt) rebuilt.scrollLeft = scrollLeft;
-	});
-};
-
 export const applyStructuralEdit = (view: EditorView, container: HTMLElement, origin: CellLocation, action: TableAction) => {
 	const source = tableSourceForContainer(view, container);
 	if (!source || view.state.readOnly) return;
 	const edit = editTable(source, origin, action);
 	if (!edit) return;
-	if (edit.text) restoreScrollAfterRebuild(view, container, source.from);
 	// Insertions and moves open the target cell. Deletions only follow an active editor.
 	const target = edit.opensCell || getActiveCell(view.state) ? edit.target : null;
 	replaceTable(view, source, { text: edit.text, target, origin, openTarget: true });
 };
 
-// Shared by successive widgets for the same table. CodeMirror asks for the replacement's
-// height before removing the old DOM, including for history and direct document edits.
-export class TableHeight {
+// Shared by successive widgets for the same table to carry height and horizontal scroll
+// across rebuilds, including history and direct document edits. CodeMirror asks for the
+// replacement's height and builds its DOM before removing the old widget.
+export class TableWidgetState {
+	public scrollLeft = 0;
 	private height = -1;
 	private pending: HTMLElement | null = null;
 	private observers = new WeakMap<HTMLElement, ResizeObserver>();
@@ -88,6 +80,7 @@ export class TableHeight {
 	}
 
 	public stopObserving(container: HTMLElement) {
+		this.scrollLeft = container.scrollLeft;
 		if (this.pending === container) this.pending = null;
 		this.observers.get(container)?.disconnect();
 		this.observers.delete(container);
