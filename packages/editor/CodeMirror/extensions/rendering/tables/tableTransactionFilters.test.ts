@@ -1,6 +1,6 @@
 import { EditorSelection } from '@codemirror/state';
 import { undo } from '@codemirror/commands';
-import { cellSyncAnnotation, getActiveCell, structuralTableEdit } from './activeCellState';
+import { getActiveCell } from './activeCellState';
 import tableTransactionFilters from './tableTransactionFilters';
 import { activeCellText, applySpec, createTableState, openCellInState, runStateCommand, simpleTable } from '../../../testing/tableTestUtils';
 
@@ -45,22 +45,6 @@ describe('tableTransactionFilters', () => {
 		].join('\n'));
 	});
 
-	test('skips encoding for cellSyncAnnotation edits while still normalizing layout', () => {
-		let state = openCellInState(createState(simpleTable), 1, 0);
-		const { from, to } = getActiveCell(state)!;
-		state = applySpec(state, {
-			changes: { from, to, insert: 'long|raw' },
-			selection: EditorSelection.cursor(from + 8),
-			annotations: cellSyncAnnotation.of(true),
-		});
-
-		expect(state.doc.toString()).toBe([
-			'| a        | b   |',
-			'| -------- | --- |',
-			'| long|raw | y   |',
-		].join('\n'));
-	});
-
 	test('inserts a trailing blank line when normalizing a table immediately followed by text', () => {
 		let state = openCellInState(createState(`${simpleTable}\nAfter`), 1, 0);
 		const { from, to } = getActiveCell(state)!;
@@ -95,26 +79,11 @@ describe('tableTransactionFilters', () => {
 		].join('\n'));
 	});
 
-	test.each([
-		{
-			// Mapping excludes an endpoint insert made from outside the cell, so the cell length no longer accounts for the change.
-			name: 'an endpoint insert falls outside the mapped cell',
-			doc: simpleTable,
-			selectOutside: true,
-			edit: (from: number) => ({ changes: { from, insert: '|' }, selection: EditorSelection.cursor(from + 1) }),
-			expected: '| a | b |\n|---|---|\n| |x | y |',
-		},
-		{
-			name: 'the edit is structural',
-			doc: simpleTable,
-			selectOutside: false,
-			edit: (from: number) => ({ changes: { from, to: from + 1, insert: 'a|b' }, annotations: structuralTableEdit.of(true) }),
-			expected: '| a | b |\n|---|---|\n| a|b | y |',
-		},
-	])('leaves the edit untouched when $name', ({ doc, selectOutside, edit, expected }) => {
-		let state = openCellInState(createState(doc), 1, 0);
-		if (selectOutside) state = applySpec(state, { selection: EditorSelection.cursor(0) });
-		state = applySpec(state, edit(getActiveCell(state)!.from));
-		expect(state.doc.toString()).toBe(expected);
+	test('leaves a pipe inserted at the cell boundary from outside the cell untouched', () => {
+		let state = openCellInState(createState(simpleTable), 1, 0);
+		state = applySpec(state, { selection: EditorSelection.cursor(0) });
+		const { from } = getActiveCell(state)!;
+		state = applySpec(state, { changes: { from, insert: '|' }, selection: EditorSelection.cursor(from + 1) });
+		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n| |x | y |');
 	});
 });

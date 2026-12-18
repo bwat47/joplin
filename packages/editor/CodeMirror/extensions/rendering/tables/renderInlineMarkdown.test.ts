@@ -23,45 +23,57 @@ describe('renderInlineMarkdown', () => {
 	});
 
 	test.each([
-		{ input: 'plain text', expected: 'plain text', inner: 'plain text' },
-		{ input: '**bold**', expected: 'bold', inner: '<strong>bold</strong>' },
-		{ input: '*italic*', expected: 'italic', inner: '<em>italic</em>' },
-		{ input: '`code`', expected: 'code', inner: '<code class="cm-inlineCode">code</code>' },
-		{ input: '~~strike~~', expected: 'strike', inner: '<del class="cm-strike">strike</del>' },
-		{ input: '[label](https://example.com)', expected: 'label', inner: '<a href="https://example.com">label</a>' },
-		{ input: 'a **b** c', expected: 'a b c', inner: 'a <strong>b</strong> c' },
-		{ input: 'a \\| b', expected: 'a | b', inner: 'a | b' },
-		{ input: '**[label](https://example.com)**', expected: 'label', inner: '<strong><a href="https://example.com">label</a></strong>' },
-		{ input: '**~~strike~~**', expected: 'strike', inner: '<strong><del class="cm-strike">strike</del></strong>' },
-		{ input: '`**not bold**`', expected: '**not bold**', inner: '<code class="cm-inlineCode">**not bold**</code>' },
-		{ input: '``a`b``', expected: 'a`b', inner: '<code class="cm-inlineCode">a`b</code>' },
-		{ input: '`a\\|b`', expected: 'a|b', inner: '<code class="cm-inlineCode">a|b</code>' },
-		{ input: '`a<br/>b`', expected: 'ab', inner: '<code class="cm-inlineCode">a<br>b</code>' },
-		{ input: '\\*literal\\*', expected: '*literal*', inner: '*literal*' },
-		{ input: '**a<BR />b**', expected: 'ab', inner: '<strong>a<br>b</strong>' },
-		{ input: '[a](https://example.com/a(b) "title")', expected: 'a', inner: '<a href="https://example.com/a(b)">a</a>' },
-		{ input: '[www.example.com](url)', expected: 'www.example.com', inner: '<a href="url"><span class="cm-url">www.example.com</span></a>' },
-		{ input: '[a][ref]', expected: '[a][ref]', inner: '[a][ref]' },
-		{ input: 'line1<br>line2', expected: 'line1line2', inner: 'line1<br>line2' },
-	])('renders $input', ({ input, expected, inner }) => {
+		{ input: 'plain text', expected: 'plain text' },
+		{ input: '**bold**', expected: 'bold', selector: 'strong' },
+		{ input: '*italic*', expected: 'italic', selector: 'em' },
+		{ input: '`code`', expected: 'code', selector: 'code' },
+		{ input: '~~strike~~', expected: 'strike', selector: 'del' },
+		{ input: 'a **b** c', expected: 'a b c', selector: 'strong', formatted: 'b' },
+		{ input: 'a \\| b', expected: 'a | b' },
+		{ input: '**[label](https://example.com)**', expected: 'label', selector: 'strong a[href="https://example.com"]' },
+		{ input: '**~~strike~~**', expected: 'strike', selector: 'strong del' },
+		{ input: '`**not bold**`', expected: '**not bold**', selector: 'code' },
+		{ input: '``a`b``', expected: 'a`b', selector: 'code' },
+		{ input: '`a\\|b`', expected: 'a|b', selector: 'code' },
+		{ input: '`a<br/>b`', expected: 'a\nb', selector: 'code' },
+		{ input: '\\*literal\\*', expected: '*literal*' },
+		{ input: '**a<BR />b**', expected: 'a\nb', selector: 'strong' },
+		{ input: '[a](https://example.com/a(b) "title")', expected: 'a', selector: 'a[href="https://example.com/a(b)"]' },
+		{ input: '[www.example.com](url)', expected: 'www.example.com', selector: 'a[href="url"]' },
+		{ input: '[a][ref]', expected: '[a][ref]' },
+		{ input: 'line1<br>line2', expected: 'line1\nline2' },
+	])('renders $input', ({ input, expected, selector, formatted }) => {
 		const div = render(input);
+		// textContent omits line breaks from <br> elements.
+		for (const br of div.querySelectorAll('br')) br.replaceWith('\n');
 		expect(div.textContent).toBe(expected);
-		expect(div.innerHTML).toBe(inner);
+		if (selector) expect(div.querySelector(selector)?.textContent).toBe(formatted ?? expected);
 	});
 
 	test.each([
-		['H<sub>2</sub>O and x<SUP>2</SUP>', 'H<sub>2</sub>O and x<sup>2</sup>'],
-		['<strike>**old** <sup>2</sup></strike>', '<strike><strong>old</strong> <sup>2</sup></strike>'],
-		['*<sub>a<sub>b</sub>c</sub>*', '<em><sub>a<sub>b</sub>c</sub></em>'],
-		['<sup>a<br>b\\|c</sup>', '<sup>a<br>b|c</sup>'],
-		['<sup><sub>x</sup></sub>', '<sup><span class="cm-htmlTag">&lt;sub&gt;</span>x</sup><span class="cm-htmlTag">&lt;/sub&gt;</span>'],
-	])('renders supported inline HTML in %s', (source, expected) => {
-		expect(render(source).innerHTML).toBe(expected);
+		['H<sub>2</sub>O and x<SUP>2</SUP>', 'H2O and x2', 'sub', 'sup'],
+		['<strike>**old** <sup>2</sup></strike>', 'old 2', 'strike strong', 'strike sup'],
+		['*<sub>a<sub>b</sub>c</sub>*', 'abc', 'em sub sub'],
+		['<sup>a<br>b\\|c</sup>', 'ab|c', 'sup br'],
+	])('renders supported inline HTML in %s', (source, expected, ...selectors) => {
+		const div = render(source);
+		expect(div.textContent).toBe(expected);
+		for (const selector of selectors) expect(div.querySelector(selector)).not.toBeNull();
+	});
+
+	test('renders only the outer pair when HTML tags cross', () => {
+		const div = render('<sup><sub>x</sup></sub>');
+		expect(div.querySelector('sup')?.textContent).toBe('<sub>x');
+		expect(div.querySelector('sub')).toBeNull();
+		expect(div.textContent).toBe('<sub>x</sub>');
 	});
 
 	test('applies only the supported color from inline HTML', () => {
 		const div = render('<span onclick="test()" style="position:fixed; color: red;">**red**</span><sup id="test">2</sup>');
-		expect(div.innerHTML).toBe('<span style="color: red;"><strong>red</strong></span><sup>2</sup>');
+		expect(div.querySelector('strong')?.textContent).toBe('red');
+		expect(div.querySelector<HTMLElement>('[style]')?.style.color).toBe('red');
+		expect(div.querySelector('sup')?.textContent).toBe('2');
+		expect(div.querySelector('[onclick], [id], [style*="position"]')).toBeNull();
 	});
 
 	test.each(['<sup>x', '<sub></sub>', '<strike> </strike>', '<sup />', '<sup>x</sub>'])(

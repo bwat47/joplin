@@ -1,5 +1,5 @@
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
-import { closeCellEffect, getActiveCell, structuralTableEdit, tableSourceAt } from './activeCellState';
+import { closeCellEffect, getActiveCell, tableSourceAt } from './activeCellState';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { activeCellText, applySpec, createTableState, openCellInState, simpleTable } from '../../../testing/tableTestUtils';
 
@@ -90,7 +90,6 @@ describe('activeCellState', () => {
 		} },
 		{ label: 'the table is deleted', spec: (s: EditorState) => ({ changes: { from: 0, to: s.doc.length } }) },
 		{ label: 'the cell is replaced from outside', spec: () => ({ changes: { from: 20, to: 27, insert: '| z |' } }) },
-		{ label: 'a structural edit has no target', spec: (s: EditorState) => ({ changes: { from: 0, to: s.doc.length, insert: s.doc.toString() }, annotations: structuralTableEdit.of(true) }) },
 		{ label: 'the note changes', spec: () => ({ effects: setNoteIdEffect.of('other') }) },
 		{ label: 'the cell is closed', spec: () => ({ effects: closeCellEffect.of(null) }) },
 		{ label: 'the editor becomes read-only', spec: () => ({ effects: readOnly.reconfigure(EditorState.readOnly.of(true)) }) },

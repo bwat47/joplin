@@ -139,15 +139,15 @@ describe('tableSearchExtension', () => {
 		await flush();
 		expect(editor.state.doc.toString()).toBe(expected);
 		expect(nested.state.doc.toString()).toBe(replacement);
-		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.hasFocus).toBe(true);
 		expect(blur).not.toHaveBeenCalled();
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
-		expect(selected(nested)).toBe('apple');
+		expect(selected(cellEditor(editor)!)).toBe('apple');
 		await rootCommand(editor, redo);
 		expect(editor.state.doc.toString()).toBe(expected);
-		expect(cellEditor(editor)).toBe(nested);
+		expect(cellEditor(editor)!.state.doc.toString()).toBe(replacement);
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 	});
 
 	test('only reveals the current table and leaves surrounding paragraphs wrapped', async () => {

@@ -21,11 +21,11 @@ describe('tableHistoryExtension', () => {
 		expect(editor.state.doc.toString()).toBe(formatted);
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.toString()).toBe(source);
-		expect(cellEditor(editor)).toBe(nested);
-		expect(nested.state.doc.toString()).toBe('y');
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 		await rootCommand(editor, redo);
 		expect(editor.state.doc.toString()).toBe(formatted);
-		expect(cellEditor(editor)).toBe(nested);
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('y12345');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 	});
@@ -58,10 +58,10 @@ describe('tableHistoryExtension', () => {
 		await rootCommand(editor, toggleBolded);
 
 		expect(editor.state.doc.line(3).text).toBe('| one **two** | y   |');
-		expect(nested.state.doc.toString()).toBe('one **two**');
-		expect(cellEditor(editor)!.dom).toBe(nested.dom);
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('one **two**');
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 
-		await pressKey(nested, 'Tab');
+		await pressKey(cellEditor(editor)!, 'Tab');
 		await rootCommand(editor, undo);
 		expect(editor.state.doc.line(3).text).toBe('|   one two  | y |');
 		await rootCommand(editor, redo);

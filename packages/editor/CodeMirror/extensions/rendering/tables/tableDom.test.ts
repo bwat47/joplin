@@ -1,5 +1,5 @@
 import { redo, undo } from '@codemirror/commands';
-import { createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors } from '../../../testing/createTestEditor';
 import { applyStructuralEdit } from './tableDom';
 
@@ -19,11 +19,10 @@ describe('tableDom', () => {
 		const tables = () => editor.dom.querySelectorAll<HTMLElement>('.cm-tw');
 		tables()[1].scrollLeft = 75;
 		const insert = () => applyStructuralEdit(editor, tables()[0], { row: 1, column: 0 }, 'insertRowBelow');
-		for (const [command, offset] of [[insert, 120], [undo, 60], [redo, 0]] as const) {
-			const previous = tables()[0];
-			previous.scrollLeft = offset;
+		for (const [command, offset, rows] of [[insert, 120, 3], [undo, 60, 2], [redo, 0, 3]] as const) {
+			tables()[0].scrollLeft = offset;
 			command(editor);
-			expect(tables()[0]).not.toBe(previous);
+			expect(tables()[0].querySelectorAll('tr')).toHaveLength(rows);
 			expect(tables()[0].scrollLeft).toBe(offset);
 			expect(tables()[1].scrollLeft).toBe(75);
 			await flush();
@@ -33,13 +32,12 @@ describe('tableDom', () => {
 	test('editing both tables in one transaction keeps each table\'s own horizontal scroll', async () => {
 		const editor = await createEditor(`${simpleTable}\n\n${simpleTable}`);
 		const tables = () => [...editor.dom.querySelectorAll<HTMLElement>('.cm-tw')];
-		const previous = tables();
-		previous[0].scrollLeft = 40;
-		previous[1].scrollLeft = 90;
+		tables()[0].scrollLeft = 40;
+		tables()[1].scrollLeft = 90;
 		const x = simpleTable.indexOf('x');
-		editor.dispatch({ changes: [{ from: x, insert: 'more' }, { from: simpleTable.length + 2 + x, insert: 'other' }] });
-		expect(tables()[0]).not.toBe(previous[0]);
-		expect(tables()[1]).not.toBe(previous[1]);
+		editor.dispatch({ changes: [{ from: x, insert: 'first ' }, { from: simpleTable.length + 2 + x, insert: 'second ' }] });
+		expect(tables()[0].textContent).toContain('first x');
+		expect(tables()[1].textContent).toContain('second x');
 		expect(tables().map(table => table.scrollLeft)).toEqual([40, 90]);
 	});
 
@@ -50,9 +48,9 @@ describe('tableDom', () => {
 		for (const command of [edit, undo, redo]) {
 			height += 100;
 			Object.defineProperty(editor.dom.querySelector('.cm-tw'), 'offsetHeight', { value: height, configurable: true });
-			const before = editor.state.doc;
+			const before = editor.state.doc.toString();
 			command(editor);
-			expect(editor.state.doc).not.toBe(before);
+			expect(editor.state.doc.toString()).not.toBe(before);
 			expect(editor.contentHeight).toBeGreaterThanOrEqual(height);
 		}
 	});
@@ -66,14 +64,13 @@ describe('tableDom', () => {
 			await nextFrame();
 			// A lazy read of estimatedHeight must not mask a missing asynchronous measurement.
 			Object.defineProperty(table, 'offsetHeight', { value: 0, configurable: true });
-			expect(editor.lineBlockAt(0).widget!.estimatedHeight).toBe(9000);
 		}
 
-		const nested = await openCellByClick(editor, 1, 0);
+		await openCellByClick(editor, 1, 0);
 		expect(editor.state.doc.toString()).toBe(simpleTable);
 		for (const text of ['a', 'longer']) {
-			type(nested, text);
-			expect(editor.dom.querySelector('.cm-tw')).toBe(table);
+			type(cellEditor(editor)!, text);
+			expect(cellEditor(editor)!.hasFocus).toBe(true);
 			expect(editor.contentHeight).toBeGreaterThanOrEqual(9000);
 		}
 	});

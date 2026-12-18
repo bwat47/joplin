@@ -56,19 +56,18 @@ describe('renderTables', () => {
 		jest.spyOn(cellElement(editor, 0, 1), 'getBoundingClientRect').mockReturnValue(header);
 		jest.spyOn(cellElement(editor, 1, 0), 'getBoundingClientRect').mockReturnValue(first);
 		jest.spyOn(cellElement(editor, 1, 1), 'getBoundingClientRect').mockReturnValue(second);
-		expect(editor.coordsAtPos(source.indexOf('b'))).toBe(header);
-		expect(editor.coordsAtPos(source.lastIndexOf('---'))).toBe(header);
-		expect(editor.coordsAtPos(source.indexOf('y'))).toBe(first);
-		expect(editor.coordsAtPos(source.lastIndexOf('   '))).toBe(second);
+		expect(editor.coordsAtPos(source.indexOf('b'))).toMatchObject({ left: header.left, top: header.top });
+		expect(editor.coordsAtPos(source.lastIndexOf('---'))).toMatchObject({ left: header.left, top: header.top });
+		expect(editor.coordsAtPos(source.indexOf('y'))).toMatchObject({ left: first.left, top: first.top });
+		expect(editor.coordsAtPos(source.lastIndexOf('   '))).toMatchObject({ left: second.left, top: second.top });
 	});
 
 	test('root coordinates inside the open cell should come from the cell editor', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| xyz | y |');
 		const nested = await openCellByClick(editor, 1, 0);
 		const caret = { left: 10, right: 10, top: 200, bottom: 220 };
-		const coordsAtPos = jest.spyOn(nested, 'coordsAtPos').mockReturnValue(caret);
+		jest.spyOn(nested, 'coordsAtPos').mockImplementation(pos => pos === 3 ? caret : null);
 		expect(editor.coordsAtPos(editor.state.selection.main.head)).toEqual(caret);
-		expect(coordsAtPos).toHaveBeenCalledWith(3, expect.anything());
 	});
 
 	test('selection highlight updates when an edit shifts a table and selects it', async () => {

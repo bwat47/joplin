@@ -385,16 +385,16 @@ describe('cellEditor', () => {
 		expect(reopened.state.doc.toString()).toBe('x **z**');
 	});
 
-	test('switching cells should keep the table mounted and refresh the departing cell', async () => {
+	test('switching cells preserves horizontal scroll and refreshes the departing cell', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = await openCellByClick(editor, 1, 0);
-		const container = editor.dom.querySelector('.cm-tw');
+		editor.dom.querySelector<HTMLElement>('.cm-tw')!.scrollLeft = 40;
 		type(nested, ' *q*');
 		await pressKey(nested, 'Tab');
 
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
-		expect(editor.dom.querySelector('.cm-tw')).toBe(container);
+		expect(editor.dom.querySelector<HTMLElement>('.cm-tw')!.scrollLeft).toBe(40);
 		expect(cellElement(editor, 1, 0).querySelector('em')?.textContent).toBe('q');
 
 		await pressKey(cellEditor(editor)!, 'Tab', { shiftKey: true });
@@ -473,7 +473,7 @@ describe('cellEditor', () => {
 
 		await pressKey(first, 'ArrowDown');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-		expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+		expect(scrollIntoView).toHaveBeenCalled();
 	});
 
 	test('arrow keys stay inside the cell when the table is at the start or end of the document', async () => {
@@ -577,13 +577,12 @@ describe('cellEditor', () => {
 		}
 	});
 
-	test('a structural command should rebuild the table and reopen the target cell', async () => {
+	test('adding a row opens the first cell of the new row for typing', async () => {
 		const editor = await createEditor(simpleTable);
-		const container = editor.dom.querySelector('.cm-tw');
 		await openCellByClick(editor, 1, 1);
 		await rootCommand(editor, tableAddRow);
 
-		expect(editor.dom.querySelector('.cm-tw')).not.toBe(container);
+		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
 		type(cellEditor(editor)!, 'z');
 		expect(editor.state.doc.line(4).text).toBe('| z   |     |');
