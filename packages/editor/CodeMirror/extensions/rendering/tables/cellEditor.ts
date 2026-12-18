@@ -17,7 +17,7 @@ import { minimalTextChange } from '../../../utils/markdown/tableUtils';
 import { closeCell, moveToAdjacentCell } from '../../../tables/tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
 import { historySelection } from './tableHistoryExtension';
-import { cellText, cellTextFilter } from './cellText';
+import { cellText, cellTextFilter } from '../../../tables/cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
 import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';

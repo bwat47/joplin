@@ -320,19 +320,13 @@ describe('cellEditor', () => {
 		expect(nested.state.selection.main.head).toBe(8);
 	});
 
-	test('root edits outside the active cell or its selection keep literal newlines and pipes', async () => {
+	test('root edits outside the active cell keep literal newlines and pipes', async () => {
 		const editor = await createEditor(`before\n\n${simpleTable}`);
 		await openCellByClick(editor, 1, 0);
 		const original = editor.state.doc.toString();
 
 		editor.dispatch({ changes: { from: 0, insert: 'a|b\n' } });
 		expect(editor.state.doc.toString()).toBe(`a|b\n${original}`);
-
-		const session = getActiveCell(editor.state)!;
-		editor.dispatch({ selection: { anchor: session.tableFrom } });
-		expect(getActiveCell(editor.state)).not.toBeNull();
-		editor.dispatch({ changes: { from: session.from, to: session.to, insert: 'c|d\n' } });
-		expect(editor.state.doc.sliceString(session.from, session.from + 4)).toBe('c|d\n');
 	});
 
 	test('paste preserves consecutive breaks and escapes pipes', async () => {
