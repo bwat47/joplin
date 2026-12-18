@@ -24,7 +24,7 @@ const sessionCell = (table: TableSource, { row, column }: CellLocation) => {
 	return line.cells[column] ?? { gapFrom: end, gapTo: end, contentFrom: end, contentTo: end };
 };
 
-export const createCellSession = (table: TableSource, target: CellLocation): ActiveCellSession | null => {
+export const createCellSession = (table: TableSource, target: CellLocation) => {
 	const cell = sessionCell(table, target);
 	if (!cell) return null;
 	return {
@@ -43,7 +43,7 @@ export const openCellEffect = StateEffect.define<ActiveCellSession>();
 export const closeCellEffect = StateEffect.define<null>();
 // The cell editor knows its edits belong to the cell, so it states the exact new range.
 // Normalization keeps the table start fixed and supplies the new end before any separator.
-type CellRange = TextRange & { normalizedTableTo?: number };
+type CellRange = TextRange & { normalizedTableTo: number | null };
 export const cellRangeEffect = StateEffect.define<CellRange>();
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
@@ -82,7 +82,7 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
 	}
 
-	if (explicitRange?.normalizedTableTo !== undefined) {
+	if (explicitRange && explicitRange.normalizedTableTo !== null) {
 		const { from, to, normalizedTableTo } = explicitRange;
 		return { ...session, from, to, tableTo: normalizedTableTo };
 	}

@@ -1,6 +1,5 @@
 import { html } from '@codemirror/lang-html';
 import { markdown } from '@codemirror/lang-markdown';
-import { Command } from '@codemirror/view';
 import lookUpLanguage from './utils/markdown/codeBlockLanguages/lookUpLanguage';
 import { Autolink, Strikethrough, GFM as GitHubFlavoredMarkdownExtension } from '@lezer/markdown';
 import markdownMathExtension, { inlineMathConfig } from './extensions/markdownMathExtension';
@@ -12,13 +11,13 @@ import { EditorSettings } from '../types';
 
 export const markdownOpeningBrackets = '`([{\'"‘“（《「『【〔〖〘〚'.split('');
 
-export const inlineFormattingBindings: readonly (readonly [string, Command])[] = [
+export const inlineFormattingBindings = [
 	['Mod-b', toggleBolded],
 	['Mod-i', toggleItalicized],
 	['Mod-$', toggleMath],
 	['Mod-`', toggleCode],
 	['Mod-k', showLinkEditor],
-];
+] as const;
 
 const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean) => [
 	// A cell's lines are separated by <br> in the note. Block markers on

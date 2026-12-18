@@ -361,7 +361,7 @@ class CellEditorPlugin {
 		this.view.dispatch({
 			changes,
 			selection: rootSelection(tr.state.selection.main),
-			effects: cellRangeEffect.of({ from: session.from, to: session.from + length }),
+			effects: cellRangeEffect.of({ from: session.from, to: session.from + length, normalizedTableTo: null }),
 			annotations: cellSyncAnnotation.of(true),
 			userEvent: tr.annotation(Transaction.userEvent),
 			scrollIntoView: false,

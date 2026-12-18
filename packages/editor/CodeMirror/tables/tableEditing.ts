@@ -67,7 +67,7 @@ interface Replacement {
 	text: string;
 	target: CellLocation | null;
 	openTarget: boolean;
-	origin?: CellLocation;
+	origin: CellLocation | null;
 }
 
 export const replaceTable = (view: EditorView, source: TableSource, { text, target, openTarget, origin }: Replacement) => {
@@ -95,7 +95,7 @@ export const replaceTable = (view: EditorView, source: TableSource, { text, targ
 // Commands move the root cursor and follow it with the cell editor if active.
 export const applyTableCommand = (view: EditorView, source: TableSource, cell: CellLocation, action: TableAction) => {
 	const edit = editTable(source, cell, action);
-	return !!edit && replaceTable(view, source, { ...edit, openTarget: !!getActiveCell(view.state) });
+	return !!edit && replaceTable(view, source, { ...edit, origin: null, openTarget: !!getActiveCell(view.state) });
 };
 
 export const openCellOrAppendRow = (view: EditorView, table: TableSource, target: CellLocation) => {
