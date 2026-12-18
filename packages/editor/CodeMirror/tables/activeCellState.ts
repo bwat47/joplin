@@ -43,8 +43,11 @@ export const openCellEffect = StateEffect.define<ActiveCellSession>();
 export const closeCellEffect = StateEffect.define<null>();
 // The cell editor knows its edits belong to the cell, so it states the exact new range.
 // Normalization keeps the table start fixed and supplies the new end before any separator.
-type CellRange = TextRange & { normalizedTableTo: number | null };
+type CellRange = TextRange & { tableTo?: number };
 export const cellRangeEffect = StateEffect.define<CellRange>();
+// For non-structural edits carrying cellRangeEffect, any changes outside the active cell
+// only adjust padding, delimiters, or a trailing table separator.
+export const isCellScopedEdit = (tr: Transaction) => tr.effects.some(effect => effect.is(cellRangeEffect));
 // Marks root transactions forwarded from the cell editor, so they are not echoed back.
 export const cellSyncAnnotation = Annotation.define<boolean>();
 // Marks cells opened automatically when the selection lands inside a rendered table.
@@ -82,9 +85,9 @@ export const mapSession = (session: ActiveCellSession, tr: Transaction) => {
 		if (effect.is(cellRangeEffect)) explicitRange = effect.value;
 	}
 
-	if (explicitRange && explicitRange.normalizedTableTo !== null) {
-		const { from, to, normalizedTableTo } = explicitRange;
-		return { ...session, from, to, tableTo: normalizedTableTo };
+	if (explicitRange?.tableTo !== undefined) {
+		const { from, to, tableTo } = explicitRange;
+		return { ...session, from, to, tableTo };
 	}
 
 	let inside = true;

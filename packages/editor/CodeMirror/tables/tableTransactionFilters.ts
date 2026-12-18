@@ -53,7 +53,7 @@ const normalizeTableLayout = EditorState.transactionFilter.of(tr => {
 		sequential: true,
 		changes,
 		selection: EditorSelection.single(selection.anchor + shift, selection.head + shift),
-		effects: cellRangeEffect.of({ from: activeFrom, to: active.to + shift, normalizedTableTo: tableTo }),
+		effects: cellRangeEffect.of({ from: activeFrom, to: active.to + shift, tableTo }),
 	}];
 });
 

@@ -5,7 +5,7 @@ import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { cellAtPosition, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
-import { cellRangeEffect, cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, openCellEffect, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
+import { cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, isCellScopedEdit, openCellEffect, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
 import { getRevealedTable } from './tableSearchExtension';
 import { restoresCell } from './tableHistoryExtension';
 import { getTableRange, readActiveTable, readTableSource } from '../../../tables/tableSource';
@@ -118,7 +118,7 @@ const canReuseActiveDOM = (tr: Transaction) => {
 		if (!inCell && !outsideTable) safe = false;
 	});
 	// Padding and delimiter changes leave the rendered cells intact, including on undo.
-	const aligned = before.opening === after.opening && tr.effects.some(effect => effect.is(cellRangeEffect));
+	const aligned = before.opening === after.opening && isCellScopedEdit(tr);
 	return safe || aligned;
 };
 
