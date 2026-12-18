@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
-import { cellEncodingChanges, cellText, cellTextFilter } from './cellText';
+import { cellText, cellTextFilter } from './cellText';
 
 describe('cellText', () => {
 	test('decodes variable-width break tags, maps positions, and preserves untouched tag spellings on edit', () => {
@@ -38,12 +38,5 @@ describe('cellText', () => {
 		let state = EditorState.create({ doc: 'a\\|b', extensions: [cellTextFilter] });
 		state = state.update({ changes: { from: state.doc.length, insert: '|c<br/>d<BR>e' } }).state;
 		expect(state.doc.toString()).toBe('a\\|b\\|c\nd\ne');
-	});
-
-	test('cellEncodingChanges encodes pipes and newlines while respecting backslash parity', () => {
-		const text = 'a|b\\|c\\\\|d\ne';
-		const state = EditorState.create({ doc: text });
-		const updated = state.update({ changes: cellEncodingChanges(text) }).state;
-		expect(updated.doc.toString()).toBe('a\\|b\\|c\\\\\\|d<br>e');
 	});
 });

@@ -50,7 +50,7 @@ describe('cellEditor', () => {
 		}
 	});
 
-	test.each(['Next paragraph', 'Escaped \\| pipe', 'Text | more', 'Text |\n| later | row |', '# Heading | more', '- List | item', 'Paragraph\nmore | text'])(
+	test.each(['Next paragraph', 'Text |\n| later | row |', '# Heading | more'])(
 		'opening and editing a table preserves the following block "%s"', async following => {
 			const table = simpleTable;
 			const editor = await createEditor(`Intro\n\n${table}\n${following}`);

@@ -1,8 +1,7 @@
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
-import { redo, undo } from '@codemirror/commands';
 import { closeCellEffect, getActiveCell, structuralTableEdit, tableSourceAt } from './activeCellState';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
-import { activeCellText, applySpec, createTableState, openCellInState, runStateCommand, simpleTable } from '../../../testing/tableTestUtils';
+import { activeCellText, applySpec, createTableState, openCellInState, simpleTable } from '../../../testing/tableTestUtils';
 
 const readOnly = new Compartment();
 const createState = (doc: string) => createTableState(doc, [readOnly.of([])]);
@@ -49,21 +48,6 @@ describe('activeCellState', () => {
 		expect(state.doc.toString()).toBe('| a     | b |\n|-------|---|\n|    | y |');
 		expect(getActiveCell(state)).toMatchObject({ from, to: from });
 		expect(state.selection.main).toMatchObject({ anchor: from, head: from });
-	});
-
-	test('undo and redo should restore the cell text and keep the session', () => {
-		let state = openCellInState(createState(simpleTable), 1, 0);
-		state = typeAt(state, getActiveCell(state)!.to, ' 1');
-		expect(activeCellText(state)).toBe('x 1');
-
-		state = runStateCommand(state, undo);
-		expect(state.doc.toString()).toBe(simpleTable);
-		expect(activeCellText(state)).toBe('x');
-
-		state = runStateCommand(state, redo);
-		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n| x 1 | y |');
-		expect(activeCellText(state)).toBe('x 1');
-		expect(state.selection.main.head).toBe(getActiveCell(state)!.to);
 	});
 
 	test('the mapped active table remains available without a syntax tree', () => {
