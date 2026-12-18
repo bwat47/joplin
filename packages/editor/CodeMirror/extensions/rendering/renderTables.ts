@@ -3,9 +3,9 @@ import { cellAtPosition, tableFromSource, TableSource } from '../../utils/markdo
 import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
-import { activeCellField } from '../../tables/activeCellState';
-import { openCell } from '../../tables/tableEditing';
-import tableTransactionFilters from '../../tables/tableTransactionFilters';
+import { activeCellField } from './tables/activeCellState';
+import { openCell } from './tables/tableEditing';
+import tableTransactionFilters from './tables/tableTransactionFilters';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';

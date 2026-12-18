@@ -5,10 +5,10 @@ import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { cellAtPosition, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
-import { cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, isCellScopedEdit, openCellEffect, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
+import { cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, isCellScopedEdit, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
 import { getRevealedTable } from './tableSearchExtension';
 import { restoresCell } from './tableHistoryExtension';
-import { getTableRange, readActiveTable, readTableSource } from '../../../tables/tableSource';
+import { getTableRange, readActiveTable, readTableSource } from './tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 

@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
-import { getActiveCell } from '../../../tables/activeCellState';
-import { closeCell } from '../../../tables/tableEditing';
+import { getActiveCell } from './activeCellState';
+import { closeCell } from './tableEditing';
 import { cleanupEditors } from '../../../testing/createTestEditor';
 import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 

@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState, Transaction } from '@codemirror/state';
-import { normalizeAfterEdit } from '../utils/markdown/tableUtils';
+import { normalizeAfterEdit } from '../../../utils/markdown/tableUtils';
 import { needsTableSeparator, readActiveTable } from './tableSource';
 import { cellRangeEffect, cellSyncAnnotation, changesInCell, getActiveCell, mapSession, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
 import { cellEncodingChanges } from './cellText';

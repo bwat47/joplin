@@ -1,6 +1,6 @@
 import { cellElement, cellTextElement, clickElement, createEditor, openCellByClick } from '../../testing/tableTestUtils';
 import { cleanupEditors } from '../../testing/createTestEditor';
-import { getActiveCell } from '../../tables/activeCellState';
+import { getActiveCell } from './tables/activeCellState';
 
 describe('renderTables', () => {
 	afterEach(cleanupEditors);

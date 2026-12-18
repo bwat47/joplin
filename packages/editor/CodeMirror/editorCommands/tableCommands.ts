@@ -1,8 +1,8 @@
 import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tableUtils';
-import { tableSourceAt } from '../tables/activeCellState';
-import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../tables/tableEditing';
+import { tableSourceAt } from '../extensions/rendering/tables/activeCellState';
+import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../extensions/rendering/tables/tableEditing';
 
 const getCursorTableContext = (state: EditorState) => {
 	const pos = state.selection.main.head;

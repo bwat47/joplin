@@ -11,7 +11,7 @@ import { TextRange } from '../../../utils/markdown/tableUtils';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { markdownMarkClass } from '../../markdownDecorationExtension';
 import inlineHtml from '../utils/inlineHtml';
-import { cellBreakPattern } from '../../../tables/cellText';
+import { cellBreakPattern } from './cellText';
 
 // A cell can close before the note's incremental parser reaches its edits.
 // Parse just the cell with the same inline grammar as the nested editor.

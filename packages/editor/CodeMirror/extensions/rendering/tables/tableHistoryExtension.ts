@@ -1,7 +1,7 @@
 import { invertedEffects } from '@codemirror/commands';
 import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, isCellScopedEdit, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from '../../../tables/activeCellState';
+import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, isCellScopedEdit, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from './activeCellState';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
 
 interface CellSnapshot {

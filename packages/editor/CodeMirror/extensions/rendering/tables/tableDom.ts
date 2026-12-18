@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
-import { getActiveCell, tableRangeAt, tableSourceAt } from '../../../tables/activeCellState';
-import { replaceTable } from '../../../tables/tableEditing';
+import { getActiveCell, tableRangeAt, tableSourceAt } from './activeCellState';
+import { replaceTable } from './tableEditing';
 import { CellLocation, editTable, TableAction } from '../../../utils/markdown/tableUtils';
 
 export const tableContainerClass = 'cm-tw';

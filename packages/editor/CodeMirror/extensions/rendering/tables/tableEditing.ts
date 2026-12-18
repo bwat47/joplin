@@ -6,7 +6,7 @@ import {
 	adjacentCell, CellLocation, editTable, resolveTableSource,
 	TableAction, TableSource,
 	TextRange,
-} from '../utils/markdown/tableUtils';
+} from '../../../utils/markdown/tableUtils';
 import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
 import { needsTableSeparator, readActiveTable } from './tableSource';
 

@@ -3,8 +3,8 @@ import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import createTestEditor, { cleanupEditors, trackEditor } from '../testing/createTestEditor';
-import { activeCellField, tableSourceAt } from '../tables/activeCellState';
-import { openCell } from '../tables/tableEditing';
+import { activeCellField, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
+import { openCell } from '../extensions/rendering/tables/tableEditing';
 import { tableAddRow, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';
 
 describe('tableCommands', () => {

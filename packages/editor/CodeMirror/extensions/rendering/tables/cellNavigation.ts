@@ -1,9 +1,9 @@
 import { StateField } from '@codemirror/state';
 import { DecorationSet, EditorView } from '@codemirror/view';
 import { adjacentCell, TextRange } from '../../../utils/markdown/tableUtils';
-import { getActiveCell } from '../../../tables/activeCellState';
-import { exitTable, getActiveTable, openCell, openCellOrAppendRow } from '../../../tables/tableEditing';
-import { readTableSource } from '../../../tables/tableSource';
+import { getActiveCell } from './activeCellState';
+import { exitTable, getActiveTable, openCell, openCellOrAppendRow } from './tableEditing';
+import { readTableSource } from './tableSource';
 import { findTableDecoration } from './tableDecorationField';
 
 export const handleCellEnter = (view: EditorView) => {

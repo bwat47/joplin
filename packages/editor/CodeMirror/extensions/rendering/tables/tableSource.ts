@@ -1,7 +1,7 @@
 import { syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
 import { EditorState, Text } from '@codemirror/state';
 import { SyntaxNode } from '@lezer/common';
-import { resolveTableSource, TextRange } from '../utils/markdown/tableUtils';
+import { resolveTableSource, TextRange } from '../../../utils/markdown/tableUtils';
 
 interface TableBounds {
 	tableFrom: number;

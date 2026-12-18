@@ -5,7 +5,7 @@ import { classHighlighter } from '@lezer/highlight';
 import { createHighlighting } from '../../../theme';
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import visibleEditorText from '../../../testing/visibleEditorText';
-import { getActiveCell } from '../../../tables/activeCellState';
+import { getActiveCell } from './activeCellState';
 import renderInlineMarkdown from './renderInlineMarkdown';
 import { cellEditor, cellElement, cellTextElement, createEditor, flush, openCellByClick, pressKey, type } from '../../../testing/tableTestUtils';
 import { cleanupEditors } from '../../../testing/createTestEditor';

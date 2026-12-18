@@ -12,12 +12,12 @@ import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBra
 import { createHighlighting, focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from '../../../tables/activeCellState';
+import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
-import { closeCell, moveToAdjacentCell } from '../../../tables/tableEditing';
+import { closeCell, moveToAdjacentCell } from './tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
 import { historySelection } from './tableHistoryExtension';
-import { cellText, cellTextFilter } from '../../../tables/cellText';
+import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
 import { cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';

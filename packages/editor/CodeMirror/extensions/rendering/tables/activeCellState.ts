@@ -1,6 +1,6 @@
 import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Transaction } from '@codemirror/state';
-import { CellLocation, TableSource, TextRange } from '../utils/markdown/tableUtils';
-import { setNoteIdEffect } from '../extensions/selectedNoteIdExtension';
+import { CellLocation, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
+import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { findTableRange, readActiveTable, readTableSource } from './tableSource';
 
 // All positions are absolute offsets into the root document. [from, to] is the editable range:

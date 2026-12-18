@@ -3,7 +3,7 @@ import { history, undo } from '@codemirror/commands';
 import { activeCellField, cellSyncAnnotation, getActiveCell, openCellEffect, structuralTableEdit } from './activeCellState';
 import { readTableSource } from './tableSource';
 import tableTransactionFilters from './tableTransactionFilters';
-import { simpleTable } from '../testing/tableTestUtils';
+import { simpleTable } from '../../../testing/tableTestUtils';
 
 const createState = (doc: string) => EditorState.create({
 	doc,

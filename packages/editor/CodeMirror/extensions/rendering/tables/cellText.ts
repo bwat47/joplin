@@ -1,5 +1,5 @@
 import { ChangeSet, EditorSelection, EditorState, SelectionRange, Text, Transaction } from '@codemirror/state';
-import { findPipeEscapes, TextEdit, TextRange } from '../utils/markdown/tableUtils';
+import { findPipeEscapes, TextEdit, TextRange } from '../../../utils/markdown/tableUtils';
 
 const cellBreak = '<br>';
 export const cellBreakPattern = /<br[ \t]*\/?>/gi;
