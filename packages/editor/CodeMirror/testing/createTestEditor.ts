@@ -82,18 +82,6 @@ const createTestEditor = async (
 
 export default createTestEditor;
 
-const activeEditors: EditorView[] = [];
-
-export const trackEditor = (editor: EditorView) => {
-	activeEditors.push(editor);
-	return editor;
-};
-
-export const cleanupEditors = () => {
-	while (activeEditors.length) activeEditors.pop()!.destroy();
-	document.body.innerHTML = '';
-};
-
 export const createFocusedTestEditor = async (...args: Parameters<typeof createTestEditor>) => {
 	const editor = await createTestEditor(...args);
 	document.body.appendChild(editor.dom);

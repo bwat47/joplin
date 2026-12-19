@@ -1,5 +1,6 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
-import createTestEditor, { cleanupEditors, trackEditor } from '../testing/createTestEditor';
+import createTestEditor from '../testing/createTestEditor';
+import { cleanupEditors, trackEditor } from '../testing/tableTestUtils';
 import { activeCellField, tableSourceAt } from '../extensions/rendering/tables/activeCellState';
 import { openCell } from '../extensions/rendering/tables/tableEditing';
 import { tableAddRow, tableDeleteRow, tableNextCell, tablePreviousCell } from './tableCommands';

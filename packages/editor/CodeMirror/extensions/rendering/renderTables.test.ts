@@ -1,5 +1,4 @@
-import { cellElement, cellTextElement, clickElement, createEditor, openCellByClick } from '../../testing/tableTestUtils';
-import { cleanupEditors } from '../../testing/createTestEditor';
+import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick } from '../../testing/tableTestUtils';
 import { getActiveCell } from './tables/activeCellState';
 
 describe('renderTables', () => {

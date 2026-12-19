@@ -11,8 +11,7 @@ import renderTables from '../renderTables';
 import editorSettingsExtension from '../../editorSettingsExtension';
 import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
-import { cellEditor, cellElement, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
-import { cleanupEditors, trackEditor } from '../../../testing/createTestEditor';
+import { cellEditor, cellElement, cleanupEditors, clickElement, createEditor, flush, nextFrame, pressKey, rootCommand, trackEditor, type } from '../../../testing/tableTestUtils';
 import { TextRange } from '../../../utils/markdown/tableUtils';
 
 const searchFor = (editor: EditorView, search: string, replace?: string) => {

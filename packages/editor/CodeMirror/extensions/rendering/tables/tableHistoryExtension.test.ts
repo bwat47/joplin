@@ -5,8 +5,7 @@ import { getActiveCell } from './activeCellState';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
 import { focus } from '@joplin/lib/utils/focusHandler';
-import { cellEditor, cellElement, cellTextElement, clickContextMenuItem, clickElement, createEditor, nextFrame, openCellByClick, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
-import { cleanupEditors } from '../../../testing/createTestEditor';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, nextFrame, openCellByClick, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
 
 describe('tableHistoryExtension', () => {
 	afterEach(cleanupEditors);

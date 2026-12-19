@@ -1,8 +1,7 @@
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from './activeCellState';
 import { closeCell } from './tableEditing';
-import { cleanupEditors } from '../../../testing/createTestEditor';
-import { cellEditor, cellElement, clickContextMenuItem, clickElement, createEditor, openCellByClick, openContextMenu, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, openCellByClick, openContextMenu, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('tableContextMenu', () => {
 	afterEach(cleanupEditors);

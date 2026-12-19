@@ -1,6 +1,5 @@
 import { redo, undo } from '@codemirror/commands';
-import { cellEditor, createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
-import { cleanupEditors } from '../../../testing/createTestEditor';
+import { cellEditor, cleanupEditors, createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
 import { applyStructuralEdit } from './tableEditing';
 
 describe('tableDom', () => {
