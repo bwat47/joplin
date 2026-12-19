@@ -718,7 +718,7 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 	});
 
-	test('should remove root contentDOM from tab order while mounted and restore its tabindex', async () => {
+	test('should remove root contentDOM from tab order while a cell is active and restore its tabindex', async () => {
 		const editor = await createEditor(simpleTable);
 		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
 
@@ -731,15 +731,18 @@ describe('cellEditor', () => {
 		await pressKey(cellEditor(editor)!, 'Escape');
 		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
 
-		// Pre-existing tabindex is preserved across cell switches and restored on close.
-		editor.contentDOM.setAttribute('tabindex', '0');
-		const reopened = await openCellByClick(editor, 1, 0);
-		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+		// A tabindex from another contentAttributes source is restored on close.
+		const withTabIndex = await createEditor(simpleTable, {
+			extensions: [EditorView.contentAttributes.of({ tabindex: '0' })],
+		});
+		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('0');
+		const reopened = await openCellByClick(withTabIndex, 1, 0);
+		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('-1');
 		await pressKey(reopened, 'Tab');
-		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
+		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('-1');
 
-		await pressKey(cellEditor(editor)!, 'Escape');
-		expect(editor.contentDOM.getAttribute('tabindex')).toBe('0');
+		await pressKey(cellEditor(withTabIndex)!, 'Escape');
+		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('0');
 	});
 
 	test('moving the root selection inside a rendered table activates the matching cell', async () => {

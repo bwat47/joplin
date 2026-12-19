@@ -12,7 +12,7 @@ import { markdownLanguageExtension, markdownOpeningBrackets } from '../../../mar
 import { focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
+import { activeCellField, ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
 import { closeCell, moveToAdjacentCell } from './tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
@@ -82,7 +82,6 @@ interface MountedCell {
 	cell: HTMLElement;
 	host: HTMLElement;
 	editor: EditorView;
-	previousTabIndex: string | null;
 }
 
 interface PendingOpen {
@@ -266,11 +265,7 @@ class CellEditorPlugin {
 			parent: host,
 			dispatchTransactions: (transactions, nestedView) => this.onCellTransactions(transactions, nestedView),
 		});
-		// Keep root.contentDOM out of the tab order while the nested editor is mounted so Shift+Tab
-		// leaves the editor instead of focusing the root and bouncing back via onRootFocus.
-		const previousTabIndex = this.view.contentDOM.getAttribute('tabindex');
-		this.view.contentDOM.setAttribute('tabindex', '-1');
-		this.mounted = { row: session.row, column: session.column, cell, host, editor, previousTabIndex };
+		this.mounted = { row: session.row, column: session.column, cell, host, editor };
 		return this.mounted;
 	}
 
@@ -278,8 +273,6 @@ class CellEditorPlugin {
 		const mounted = this.mounted;
 		if (!mounted) return;
 		this.mounted = null;
-		if (mounted.previousTabIndex === null) this.view.contentDOM.removeAttribute('tabindex');
-		else this.view.contentDOM.setAttribute('tabindex', mounted.previousTabIndex);
 		mounted.editor.destroy();
 		mounted.host.remove();
 		mounted.cell.classList.remove(activeCellClass);
@@ -451,10 +444,16 @@ class CellEditorPlugin {
 	}
 }
 
+// Keep root.contentDOM out of the tab order while a cell is active so Shift+Tab
+// leaves the editor instead of focusing the root and bouncing back via onRootFocus.
+const rootTabIndex = Prec.high(
+	EditorView.contentAttributes.compute([activeCellField], state => getActiveCell(state) ? { tabindex: '-1' } : {}),
+);
+
 const delayedOpenCancelKeys = new Set(['Tab', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 export const cellEditorPlugin = ViewPlugin.fromClass(CellEditorPlugin, {
-	provide: () => rootTheme,
+	provide: () => [rootTheme, rootTabIndex],
 	eventHandlers: {
 		mousedown() {
 			this.onPress();
