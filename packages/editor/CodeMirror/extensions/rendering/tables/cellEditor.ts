@@ -199,11 +199,11 @@ class CellEditorPlugin {
 		this.restoreHistorySelection();
 		const session = getActiveCell(this.view.state);
 		if (!session) {
-			this.unmount();
 			const doc = this.view.dom.ownerDocument;
-			if (this.restoreRootFocus && doc.activeElement === doc.body) {
+			if (this.restoreRootFocus && (this.mounted?.editor.dom.contains(doc.activeElement) || doc.activeElement === doc.body)) {
 				focus('cellEditor', this.view);
 			}
+			this.unmount();
 		} else {
 			const mounted = this.ensureMounted(session);
 			if (mounted && this.pendingOpen) {
