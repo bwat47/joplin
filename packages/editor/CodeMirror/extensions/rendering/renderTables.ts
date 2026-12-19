@@ -4,7 +4,7 @@ import { EditorSettings } from '../../../types';
 import { RenderedContentContext } from './types';
 import { editorSettingsFacet } from '../editorSettingsExtension';
 import { activeCellField } from './tables/activeCellState';
-import { applyStructuralEdit, openCell } from './tables/tableEditing';
+import { applyStructuralEdit, exitTable, openCell } from './tables/tableEditing';
 import tableTransactionFilters from './tables/tableTransactionFilters';
 import tableHistoryExtension from './tables/tableHistoryExtension';
 import tableSearchExtension from './tables/tableSearchExtension';
@@ -12,7 +12,7 @@ import tableDecorationField from './tables/tableDecorationField';
 import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
 import { cellElementAt, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
-import { enterTable } from './tables/cellNavigation';
+import { enterTable, exitBelowFinalTable } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 const cellClass = 'cm-tw-c';
@@ -187,13 +187,23 @@ class TableWidget extends WidgetType {
 		view.plugin(tableScroll)?.rebuilt.set(this.widgetState, container);
 
 		container.addEventListener('mousedown', (e) => {
-			// Scrollbar clicks must not move focus out of the active cell editor. A right click
-			// would let the browser place the root caret on the widget boundary.
-			if (e.target === container || e.button === 2) {
-				e.preventDefault();
+			// Keep scrollbar and right clicks from moving the root caret onto the widget.
+			if (e.target === container || e.button === 2) e.preventDefault();
+			if (e.button !== 0) return;
+			if (e.target === container) {
+				if (view.state.readOnly) return;
+				// Use the vertical padding as a touch target, excluding the horizontal scrollbar.
+				const rect = tableEl.getBoundingClientRect();
+				const range = tableRangeForContainer(view, container);
+				if (!range) return;
+				if (range.from === 0 && e.clientY < rect.top) {
+					exitTable(view, range, 'before');
+				} else if (range.to === view.state.doc.length && e.clientY >= rect.bottom &&
+					e.clientY < container.getBoundingClientRect().top + container.clientHeight) {
+					exitTable(view, range, 'after');
+				}
 				return;
 			}
-			if (e.button !== 0) return;
 			const anchor = findModifiedLink(e);
 			if (!anchor) return;
 			e.preventDefault();
@@ -380,6 +390,9 @@ const renderTables = (context: RenderedContentContext) => {
 		tableScroll,
 		cellEditorPlugin,
 		selectionHighlight,
+		EditorView.domEventHandlers({
+			mousedown: (event, view) => exitBelowFinalTable(view, decorations, event),
+		}),
 		keymap.of([
 			{ key: 'ArrowLeft', run: view => enterTable(view, decorations, 'left') },
 			{ key: 'ArrowRight', run: view => enterTable(view, decorations, 'right') },

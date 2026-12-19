@@ -260,7 +260,8 @@ class CellEditorPlugin {
 		cell.insertBefore(host, cell.firstChild);
 
 		const { text, toLocal } = cellText(this.view.state, session);
-		const selection = this.localSelection(session, toLocal) ?? EditorSelection.single(text.length);
+		const fallback = this.view.state.selection.main.head < session.from ? 0 : text.length;
+		const selection = this.localSelection(session, toLocal) ?? EditorSelection.single(fallback);
 		const editor = new EditorView({
 			state: EditorState.create({ doc: text, selection, extensions: this.createExtensions() }),
 			parent: host,

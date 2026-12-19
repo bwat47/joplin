@@ -5,6 +5,7 @@ import { getActiveCell } from './activeCellState';
 import { exitTable, getActiveTable, openCell, openCellOrAppendRow } from './tableEditing';
 import { readTableSource } from './tableSource';
 import { findTableDecoration } from './tableDecorationField';
+import { findTableContainer } from './tableDom';
 
 export const handleCellEnter = (view: EditorView) => {
 	const active = getActiveTable(view.state);
@@ -26,8 +27,8 @@ export const moveCellHorizontally = (root: EditorView, nested: EditorView, direc
 	const { session, table } = active;
 
 	const target = adjacentCell(session, table.columnCount, direction);
-	if (!target) return exitTable(root, 'before');
-	if (target.row >= table.rows.length) return exitTable(root, 'after');
+	if (!target) return exitTable(root, table, 'before');
+	if (target.row >= table.rows.length) return exitTable(root, table, 'after');
 
 	return openCell(root, table, target, direction === 1 ? 0 : undefined);
 };
@@ -45,8 +46,8 @@ export const moveCellVertically = (root: EditorView, nested: EditorView, directi
 	const { session, table } = active;
 
 	const targetRow = session.row + direction;
-	if (targetRow < 0) return exitTable(root, 'before');
-	if (targetRow >= table.rows.length) return exitTable(root, 'after');
+	if (targetRow < 0) return exitTable(root, table, 'before');
+	if (targetRow >= table.rows.length) return exitTable(root, table, 'after');
 
 	return openCell(root, table, { row: targetRow, column: session.column }, undefined);
 };
@@ -94,4 +95,19 @@ export const enterTable = (view: EditorView, tableDecorations: StateField<Decora
 		? { row: 0, column: 0 }
 		: { row: table.rows.length - 1, column: table.columnCount - 1 };
 	return openCell(view, table, target, enteringForward ? 0 : undefined);
+};
+
+// A press below a table that ends the note would land on the table's edge and open its last
+// cell, leaving touch devices without arrow keys no way to add a line below it.
+export const exitBelowFinalTable = (view: EditorView, tableDecorations: StateField<DecorationSet>, event: MouseEvent) => {
+	if (event.button !== 0 || event.target !== view.contentDOM || view.state.readOnly) return false;
+	const decorations = view.state.field(tableDecorations, false);
+	const end = view.state.doc.length;
+	const match = decorations && findTableDecoration(decorations, end, 'to');
+	if (!match) return false;
+	const container = findTableContainer(view, match.from);
+	if (!container || event.clientY < container.getBoundingClientRect().bottom) return false;
+
+	event.preventDefault();
+	return exitTable(view, match, 'after');
 };

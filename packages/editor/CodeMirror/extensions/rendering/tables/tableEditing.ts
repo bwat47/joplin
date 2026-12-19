@@ -48,19 +48,22 @@ export const closeCell = (view: EditorView) => {
 	view.dispatch({ effects: closeCellEffect.of(null) });
 };
 
-export const exitTable = (view: EditorView, side: 'before' | 'after') => {
-	const session = getActiveCell(view.state);
-	if (!session) return false;
-	if (side === 'before' && session.tableFrom === 0) return true;
-	if (side === 'after' && session.tableTo >= view.state.doc.length) return true;
+export const exitTable = (view: EditorView, table: TextRange, side: 'before' | 'after') => {
+	const before = side === 'before';
+	const boundary = before ? table.from : table.to;
+	const atEdge = boundary === (before ? 0 : view.state.doc.length);
+	if (atEdge && view.state.readOnly) return true;
 
-	const pos = side === 'before' ? session.tableFrom - 1 : session.tableTo + 1;
 	handOffFocus(view);
 	view.dispatch({
-		selection: EditorSelection.cursor(pos),
+		changes: atEdge ? { from: boundary, insert: '\n' } : undefined,
+		annotations: atEdge ? isolateHistory.of('full') : undefined,
+		selection: EditorSelection.cursor(before ? Math.max(0, boundary - 1) : boundary + 1),
 		effects: closeCellEffect.of(null),
 		scrollIntoView: true,
 	});
+	// A tap on the padding can start outside either editor.
+	if (!view.hasFocus) focus('tableEditing', view);
 	return true;
 };
 

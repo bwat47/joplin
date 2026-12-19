@@ -22,20 +22,17 @@ const tableNodeAt = (state: EditorState, pos: number) => {
 	return node;
 };
 
-// Lezer absorbs following lines as rows; require pipes matching the header's
-// leading-pipe style so typing below a table stays outside the widget.
+// Lezer and markdown-it absorb following lines without pipes as rows; deliberately require at
+// least one pipe so plain text typed below a table stays outside the widget.
 export const getTableRange = (state: EditorState, node: SyntaxNode) => {
 	// Rewriting a nested table would lose its list or blockquote prefixes.
 	if (node.parent?.name !== 'Document') return null;
 	const delimiter = node.getChild('TableDelimiter');
 	if (!delimiter) return null;
 	const { doc } = state;
-	const requiresLeadingPipe = doc.sliceString(node.from, node.from + 1) === '|';
 	let to = delimiter.to;
 	for (let row = delimiter.nextSibling; row; row = row.nextSibling) {
-		if (row.name !== 'TableRow') break;
-		const pipe = row.getChild('TableDelimiter');
-		if (!pipe || (requiresLeadingPipe && pipe.from !== row.from)) break;
+		if (row.name !== 'TableRow' || !row.getChild('TableDelimiter')) break;
 		to = row.to;
 	}
 

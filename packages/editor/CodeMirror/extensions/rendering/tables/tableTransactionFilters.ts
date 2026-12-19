@@ -1,11 +1,11 @@
 import { EditorSelection, EditorState, Transaction } from '@codemirror/state';
 import { normalizeAfterEdit } from '../../../utils/markdown/tableUtils';
 import { needsTableSeparator, readActiveTable } from './tableSource';
-import { cellRangeEffect, cellSyncAnnotation, changesInCell, getActiveCell, mapSession, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
+import { cellRangeEffect, cellSyncAnnotation, changesInCell, closeCellEffect, getActiveCell, mapSession, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
 import { cellEncodingChanges } from './cellText';
 
 const resolveCellEdit = (tr: Transaction) => {
-	if (!tr.docChanged || tr.annotation(structuralTableEdit) || tr.effects.some(e => e.is(openCellEffect))) return null;
+	if (!tr.docChanged || tr.annotation(structuralTableEdit) || tr.effects.some(e => e.is(openCellEffect) || e.is(closeCellEffect))) return null;
 	const session = getActiveCell(tr.startState);
 	if (!session || !changesInCell(tr.changes, session)) return null;
 
