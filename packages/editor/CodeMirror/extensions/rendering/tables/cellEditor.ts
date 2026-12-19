@@ -1,4 +1,4 @@
-import { Compartment, EditorSelection, EditorState, Extension, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
+import { EditorSelection, EditorState, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
 import { closeSearchPanel, findNext, findPrevious, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
@@ -24,9 +24,6 @@ import { cellElementAt, cellTextClass, findTableContainer, getContainerFrom, tab
 
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
-const inlinePreview = new Compartment();
-const noPreview: Extension = [];
-const previewExtensions = (state: EditorState) => state.facet(editorSettingsFacet)?.inlineRenderingEnabled ? inlineRenderingExtensions : noPreview;
 // Soft keyboards have no Shift+Enter, so plain Enter inserts the line break on touch devices.
 const isTouchDevice = (view: EditorView) => !!view.dom.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)').matches;
 
@@ -322,11 +319,7 @@ class CellEditorPlugin {
 		if (local && (spec.changes || local.main.anchor !== selection.anchor || local.main.head !== selection.head)) {
 			spec.selection = local;
 		}
-		const preview = previewExtensions(this.view.state);
-		if (preview !== inlinePreview.get(editor.state)) {
-			spec.effects = inlinePreview.reconfigure(preview);
-		}
-		if (spec.changes || spec.selection || spec.effects) editor.dispatch(spec);
+		if (spec.changes || spec.selection) editor.dispatch(spec);
 	}
 
 	private onCellTransactions(transactions: readonly Transaction[], editor: EditorView) {
@@ -399,8 +392,8 @@ class CellEditorPlugin {
 			settings ? [
 				markdownLanguageExtension(settings, true),
 				decoratorExtension,
+				...(settings.inlineRenderingEnabled ? [inlineRenderingExtensions] : []),
 			] : [],
-			inlinePreview.of(previewExtensions(root.state)),
 			// The root's highlight styles are already mounted. Defining new ones per cell would leak their CSS rules.
 			syntaxHighlighting({ style: tags => highlightingFor(root.state, tags) }),
 			EditorView.lineWrapping,
@@ -412,6 +405,8 @@ class CellEditorPlugin {
 			cellTextFilter,
 			cellEditorTheme,
 			...editingExtensions,
+			// After the Emacs keymap so that its bindings (e.g. Ctrl-b) win, as in the root editor.
+			keymap.of(formattingKeys),
 			Prec.high(keymap.of([
 				{ key: 'Tab', run: handleTab(1), shift: handleTab(-1) },
 				{ key: 'Enter', run: nested => isTouchDevice(nested) ? insertNewline(nested) : handleCellEnter(root), shift: insertNewline },
@@ -426,7 +421,6 @@ class CellEditorPlugin {
 				{ key: 'Mod-z', run: this.rootCommand(undo), preventDefault: true },
 				{ key: 'Mod-y', run: this.rootCommand(redo), preventDefault: true },
 				{ key: 'Mod-Shift-z', run: this.rootCommand(redo), preventDefault: true },
-				...formattingKeys,
 			])),
 			keymap.of(standardKeymap),
 			EditorView.domEventHandlers({

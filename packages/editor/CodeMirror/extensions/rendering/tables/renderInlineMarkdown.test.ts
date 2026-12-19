@@ -7,7 +7,7 @@ import createEditorSettings from '../../../../testing/createEditorSettings';
 import visibleEditorText from '../../../testing/visibleEditorText';
 import { getActiveCell } from './activeCellState';
 import renderInlineMarkdown from './renderInlineMarkdown';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, createEditor, flush, openCellByClick, pressKey, type } from '../../../testing/tableTestUtils';
+import { cellElement, cellTextElement, cleanupEditors, createEditor, openCellByClick, pressKey, type } from '../../../testing/tableTestUtils';
 
 describe('renderInlineMarkdown', () => {
 	const render = (source: string, state = EditorState.create()) => {
@@ -239,19 +239,6 @@ describe('renderInlineMarkdown', () => {
 		await pressKey(nested, 'Escape');
 		checkFormatting(staticCell());
 		expect(staticCell().textContent).toBe('x2 old end!');
-	});
-
-	test('follows the inline rendering setting without reopening the cell', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n| **bold** end | y |', { settings: { inlineRenderingEnabled: false } });
-		const nested = await openCellByClick(editor, 1, 0);
-		expect(visibleEditorText(nested)).toBe('**bold** end');
-		const selection = nested.state.selection;
-		const settings = editor.state.facet(editorSettingsFacet)!;
-		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, inlineRenderingEnabled: true }) });
-		await flush();
-		expect(cellEditor(editor)).toBe(nested);
-		expect(nested.state.selection.eq(selection)).toBe(true);
-		expect(visibleEditorText(nested)).toBe('bold end');
 	});
 
 	test('refreshes static formatting when Markdown settings change or a cell closes', async () => {
