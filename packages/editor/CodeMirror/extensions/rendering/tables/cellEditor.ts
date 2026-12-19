@@ -31,17 +31,10 @@ const isTouchDevice = (view: EditorView) => !!view.dom.ownerDocument.defaultView
 
 // `pos` is relative to the table widget's start.
 export const activeCellCoords = (container: HTMLElement, pos: number, side: number) => {
-	const nestedDom = container.querySelector<HTMLElement>(`.${activeCellClass} > .${editorHostClass} > .cm-editor`);
+	// `findFromDOM(container)` would match the nested editor's `.cm-content` first.
 	const rootDom = container.closest<HTMLElement>('.cm-editor');
-	const nested = nestedDom && EditorView.findFromDOM(nestedDom);
 	const root = rootDom && EditorView.findFromDOM(rootDom);
-	const session = root && getActiveCell(root.state);
-	if (!nested || !session) return null;
-	const absolute = getContainerFrom(root, container) + pos;
-	if (absolute < session.from || absolute > session.to) return null;
-	const local = cellText(root.state, session).toLocal(absolute, side);
-	if (local > nested.state.doc.length) return null;
-	return nested.coordsAtPos(local, side < 0 ? -1 : 1);
+	return root?.plugin(cellEditorPlugin)?.coordsInWidget(container, pos, side) ?? null;
 };
 
 const cellEditorTheme = EditorView.theme({
@@ -106,6 +99,17 @@ class CellEditorPlugin {
 	private restoreRootFocus = false;
 
 	public constructor(private view: EditorView) {}
+
+	public coordsInWidget(container: HTMLElement, pos: number, side: number) {
+		const session = getActiveCell(this.view.state);
+		const mounted = session && this.mountedCellFor(session);
+		if (!mounted || !container.contains(mounted.cell)) return null;
+		const absolute = session.tableFrom + pos;
+		if (absolute < session.from || absolute > session.to) return null;
+		const local = cellText(this.view.state, session).toLocal(absolute, side);
+		if (local > mounted.editor.state.doc.length) return null;
+		return mounted.editor.coordsAtPos(local, side < 0 ? -1 : 1);
+	}
 
 	public cancelDelayedOpen() {
 		if (this.pendingOpen && !this.reconcileScheduled && !this.mounted) {
