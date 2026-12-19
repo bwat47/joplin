@@ -170,12 +170,14 @@ class CellEditorPlugin {
 		if (this.pressTimer !== undefined) return;
 		queueMicrotask(() => {
 			const session = getActiveCell(this.view.state);
-			if (!session || this.pendingOpen || !this.mounted || !this.isMountedFor(session)) return;
+			if (!session || this.pendingOpen) return;
 			if (this.view.dom.ownerDocument.activeElement !== this.view.contentDOM) return;
+			const mounted = this.mountedCellFor(session);
+			if (!mounted) return;
 			// A command may have edited the root right after focusing it. Focusing the cell forwards its
 			// selection, so it must not be stale.
-			this.mirrorFromRoot(session);
-			focus('cellEditor', this.mounted.editor);
+			this.mirrorFromRoot(mounted, session);
+			focus('cellEditor', mounted.editor);
 		});
 	}
 
@@ -198,8 +200,11 @@ class CellEditorPlugin {
 			if (this.restoreRootFocus && doc.activeElement === doc.body) {
 				focus('cellEditor', this.view);
 			}
-		} else if (this.ensureMounted(session) && this.pendingOpen) {
-			this.completeOpen(this.pendingOpen);
+		} else {
+			const mounted = this.ensureMounted(session);
+			if (mounted && this.pendingOpen) {
+				this.completeOpen(mounted, this.pendingOpen);
+			}
 		}
 		this.restoreRootFocus = false;
 	}
@@ -211,30 +216,30 @@ class CellEditorPlugin {
 	}
 
 	private ensureMounted(session: ActiveCellSession) {
-		if (this.isMountedFor(session)) {
-			this.mirrorFromRoot(session);
-			return true;
+		const mounted = this.mountedCellFor(session);
+		if (mounted) {
+			this.mirrorFromRoot(mounted, session);
+			return mounted;
 		}
 
 		this.unmount();
 		// A viewport or decoration update will reconcile again when the widget is drawn.
 		const container = findTableContainer(this.view, session.tableFrom);
-		if (!container) return false;
+		if (!container) return null;
 		const cell = cellElementAt(container, session);
 		if (!cell) {
 			// A mounted table renders all its cells synchronously.
 			this.view.dispatch({ effects: closeCellEffect.of(null) });
-			return false;
+			return null;
 		}
-		this.mount(cell, session);
-		return true;
+		return this.mount(cell, session);
 	}
 
-	private isMountedFor(session: ActiveCellSession) {
+	private mountedCellFor(session: ActiveCellSession) {
 		const mounted = this.mounted;
-		if (!mounted || mounted.row !== session.row || mounted.column !== session.column || !mounted.cell.isConnected) return false;
+		if (!mounted || mounted.row !== session.row || mounted.column !== session.column || !mounted.cell.isConnected) return null;
 		const container = mounted.cell.closest(`.${tableContainerClass}`);
-		return !!container && getContainerFrom(this.view, container) === session.tableFrom;
+		return container && getContainerFrom(this.view, container) === session.tableFrom ? mounted : null;
 	}
 
 	private localSelection(session: ActiveCellSession, toLocal: (pos: number, side: number)=> number) {
@@ -261,6 +266,7 @@ class CellEditorPlugin {
 		const previousTabIndex = this.view.contentDOM.getAttribute('tabindex');
 		this.view.contentDOM.setAttribute('tabindex', '-1');
 		this.mounted = { row: session.row, column: session.column, cell, host, editor, previousTabIndex };
+		return this.mounted;
 	}
 
 	private unmount() {
@@ -289,11 +295,10 @@ class CellEditorPlugin {
 		return !!active && active !== this.view.dom.ownerDocument.body && !this.view.dom.contains(active);
 	}
 
-	private completeOpen(request: PendingOpen) {
+	private completeOpen(mounted: MountedCell, request: PendingOpen) {
 		this.pendingOpen = null;
 		if (request.background) return;
 
-		const editor = this.mounted!.editor;
 		const active = this.view.dom.ownerDocument.activeElement;
 		// The user moved focus elsewhere (for example by tapping another field) while the open
 		// was pending. Do not steal it back.
@@ -302,14 +307,13 @@ class CellEditorPlugin {
 			return;
 		}
 
-		focus('cellEditor', editor);
-		this.mounted!.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+		focus('cellEditor', mounted.editor);
+		mounted.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 	}
 
 	// Copies root-side edits (formatting commands, undo, redo) into the cell editor. Only the span that
 	// differs is replaced, so the focused DOM survives.
-	private mirrorFromRoot(session: ActiveCellSession) {
-		const editor = this.mounted!.editor;
+	private mirrorFromRoot({ editor }: MountedCell, session: ActiveCellSession) {
 		const { text: expected, toLocal } = cellText(this.view.state, session);
 		const current = editor.state.doc.toString();
 		const spec: TransactionSpec = { annotations: cellSyncAnnotation.of(true) };
