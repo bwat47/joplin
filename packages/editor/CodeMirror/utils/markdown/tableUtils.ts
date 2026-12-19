@@ -412,7 +412,7 @@ const assertAfterIndex = (afterIndex: number, max: number): void => {
 
 // Insert a new empty row after the given index.
 // Use afterIndex = -1 to insert at the beginning of the body.
-export const addRow = (table: Table, afterIndex: number): Table => {
+const addRow = (table: Table, afterIndex: number): Table => {
 	assertAfterIndex(afterIndex, table.body.length - 1);
 	const colCount = table.header.cells.length;
 	const newBody = [...table.body];
@@ -423,7 +423,7 @@ export const addRow = (table: Table, afterIndex: number): Table => {
 
 // Insert a new empty column after the given index.
 // Use afterIndex = -1 to insert at the beginning.
-export const addColumn = (table: Table, afterIndex: number): Table => {
+const addColumn = (table: Table, afterIndex: number): Table => {
 	assertAfterIndex(afterIndex, table.header.cells.length - 1);
 	const insertAt = afterIndex + 1;
 	const emptyCell = (): TableCell => ({ content: '' });
@@ -448,7 +448,7 @@ export const addColumn = (table: Table, afterIndex: number): Table => {
 // Delete a row at the given index.
 // Returns null if the table would become invalid (no body rows is fine,
 // but we need at least a header).
-export const deleteRow = (table: Table, rowIndex: number): Table | null => {
+const deleteRow = (table: Table, rowIndex: number): Table | null => {
 	if (rowIndex < 0 || rowIndex >= table.body.length) return null;
 
 	const newBody = table.body.filter((_, i) => i !== rowIndex);
@@ -457,7 +457,7 @@ export const deleteRow = (table: Table, rowIndex: number): Table | null => {
 
 // Delete a column at the given index.
 // Returns null if the table would have zero columns.
-export const deleteColumn = (table: Table, colIndex: number): Table | null => {
+const deleteColumn = (table: Table, colIndex: number): Table | null => {
 	const colCount = table.header.cells.length;
 	if (colCount <= 1) return null;
 	if (colIndex < 0 || colIndex >= colCount) return null;
@@ -476,7 +476,7 @@ export const deleteColumn = (table: Table, colIndex: number): Table | null => {
 };
 
 // Swap two body rows. Row indices are 0-based body indices.
-export const swapRows = (table: Table, indexA: number, indexB: number): Table | null => {
+const swapRows = (table: Table, indexA: number, indexB: number): Table | null => {
 	if (indexA < 0 || indexA >= table.body.length) return null;
 	if (indexB < 0 || indexB >= table.body.length) return null;
 	if (indexA === indexB) return table;
@@ -488,7 +488,7 @@ export const swapRows = (table: Table, indexA: number, indexB: number): Table | 
 };
 
 // Swap two columns by index.
-export const swapColumns = (table: Table, indexA: number, indexB: number): Table | null => {
+const swapColumns = (table: Table, indexA: number, indexB: number): Table | null => {
 	const colCount = table.header.cells.length;
 	if (indexA < 0 || indexA >= colCount) return null;
 	if (indexB < 0 || indexB >= colCount) return null;
