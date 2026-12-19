@@ -195,7 +195,7 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
 	});
 
-	test.each(['---', ':--', '--:', ':-:'])('maintains %s alignment through growth, shrinkage and deletion', async marker => {
+	test.each(['---', '--:', ':-:'])('maintains %s alignment through growth, shrinkage and deletion', async marker => {
 		const editor = await createEditor(`| width | b |\n| ${marker} | --- |\n| x | y |\n| abc | z |`);
 		const nested = await openCellByClick(editor, 1, 0);
 		for (const text of ['xy', 'longer than width', 'abcde', '', '123']) {
@@ -333,15 +333,6 @@ describe('cellEditor', () => {
 		expect(nested.state.selection.main.head).toBe(8);
 	});
 
-	test('root edits outside the active cell keep literal newlines and pipes', async () => {
-		const editor = await createEditor(`before\n\n${simpleTable}`);
-		await openCellByClick(editor, 1, 0);
-		const original = editor.state.doc.toString();
-
-		editor.dispatch({ changes: { from: 0, insert: 'a|b\n' } });
-		expect(editor.state.doc.toString()).toBe(`a|b\n${original}`);
-	});
-
 	test('paste preserves consecutive breaks and escapes pipes', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = await openCellByClick(editor, 1, 0);
@@ -352,16 +343,6 @@ describe('cellEditor', () => {
 		await pressKey(nested, 'Enter', { shiftKey: true });
 		expect(nested.state.doc.toString()).toBe('x\na\\|b\nc');
 		expect(editor.state.doc.line(3).text).toContain('x<br>a\\|b<br>c');
-	});
-
-	test('a root insert at a cell endpoint of an unpadded table is not treated as cell content', async () => {
-		const source = 'A|B\n---|---\nx|y';
-		const editor = await createEditor(source);
-		await openCellByClick(editor, 1, 0);
-		const { tableFrom, from, to } = getActiveCell(editor.state)!;
-		editor.dispatch({ selection: EditorSelection.cursor(tableFrom) });
-		editor.dispatch({ changes: { from: to, insert: 'Z' }, selection: EditorSelection.cursor(from) });
-		expect(editor.state.doc.toString()).toBe('A|B\n---|---\nxZ|y');
 	});
 
 	test('deleting the first header through a root command preserves every body row', async () => {

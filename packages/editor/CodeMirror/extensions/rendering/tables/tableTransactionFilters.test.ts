@@ -80,11 +80,22 @@ describe('tableTransactionFilters', () => {
 		].join('\n'));
 	});
 
-	test('leaves a pipe inserted at the cell boundary from outside the cell untouched', () => {
-		let state = openCellInState(createState(simpleTable), 1, 0);
+	test.each([
+		{ edge: 'start', doc: simpleTable, insert: '|', expected: '| a | b |\n|---|---|\n| |x | y |' },
+		{ edge: 'end', doc: 'A|B\n---|---\nx|y', insert: 'Z', expected: 'A|B\n---|---\nxZ|y' },
+	])('leaves an insert at the cell $edge from outside the cell untouched', ({ edge, doc, insert, expected }) => {
+		let state = openCellInState(createState(doc), 1, 0, 0, doc.length);
 		state = applySpec(state, { selection: EditorSelection.cursor(0) });
-		const { from } = getActiveCell(state)!;
-		state = applySpec(state, { changes: { from, insert: '|' }, selection: EditorSelection.cursor(from + 1) });
-		expect(state.doc.toString()).toBe('| a | b |\n|---|---|\n| |x | y |');
+		const { from, to } = getActiveCell(state)!;
+		const at = edge === 'start' ? from : to;
+		state = applySpec(state, { changes: { from: at, insert }, selection: EditorSelection.cursor(at + insert.length) });
+		expect(state.doc.toString()).toBe(expected);
+	});
+
+	test('leaves root edits outside the active table literal', () => {
+		const doc = `before\n\n${simpleTable}`;
+		let state = openCellInState(createState(doc), 1, 0, doc.indexOf('|'));
+		state = applySpec(state, { changes: { from: 0, insert: 'a|b\n' } });
+		expect(state.doc.toString()).toBe(`a|b\n${doc}`);
 	});
 });

@@ -131,8 +131,8 @@ const tableEnd = (state: EditorState, tableFrom: number) => {
 	return line.to;
 };
 
-export const openCellInState = (state: EditorState, row: number, column: number, tableFrom = 0) => {
-	const table = readTableSource(state.doc, { from: tableFrom, to: tableEnd(state, tableFrom) });
+export const openCellInState = (state: EditorState, row: number, column: number, tableFrom = 0, tableTo = tableEnd(state, tableFrom)) => {
+	const table = readTableSource(state.doc, { from: tableFrom, to: tableTo });
 	const session = table && createCellSession(table, { row, column });
 	if (!session) throw new Error('No such cell');
 	return state.update({
