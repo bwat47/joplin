@@ -14,7 +14,7 @@ import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { activeCellField, ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
-import { closeCell, moveToAdjacentCell } from './tableEditing';
+import { closeCell, getActiveTable, moveToAdjacentCell } from './tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';
 import { historySelection } from './tableHistoryExtension';
 import { cellText, cellTextFilter } from './cellText';
@@ -360,7 +360,7 @@ class CellEditorPlugin {
 		this.view.dispatch({
 			changes,
 			selection: rootSelection(tr.state.selection.main),
-			effects: cellRangeEffect.of({ from: session.from, to: session.from + length }),
+			effects: cellRangeEffect.of({ from: session.from, to: session.from + length, tableTo: null }),
 			annotations: cellSyncAnnotation.of(true),
 			userEvent: tr.annotation(Transaction.userEvent),
 			scrollIntoView: false,
@@ -379,7 +379,7 @@ class CellEditorPlugin {
 		const root = this.view;
 		const handleTab = (direction: 1 | -1) => () => {
 			if (root.state.facet(editorSettingsFacet)?.tabMovesFocus) return false;
-			return moveToAdjacentCell(root, direction);
+			return moveToAdjacentCell(root, direction, getActiveTable(root.state));
 		};
 		const formattingKeys = settings && !settings.ignoreModifiers
 			? inlineFormattingBindings.map(([key, run]) => ({ key, run: this.rootCommand(run) }))

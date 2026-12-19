@@ -95,7 +95,7 @@ const restoreHistory = EditorState.transactionExtender.of(tr => {
 		annotations,
 		effects: [
 			openCellEffect.of(session),
-			cellRangeEffect.of({ from: session.from, to: session.to }),
+			cellRangeEffect.of({ from: session.from, to: session.to, tableTo: null }),
 			historySelection.of(selection),
 			EditorView.scrollIntoView(selection.main.head),
 		],
