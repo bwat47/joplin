@@ -17,17 +17,23 @@ import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement,
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
 
-	// The spies below simulate a table that isn't rendered yet, which jsdom can't produce for real.
-	test('a delayed table mounts on the next view update', async () => {
-		const editor = await createEditor(simpleTable);
+	// Simulates a table that isn't rendered yet, which jsdom can't produce for real.
+	const withTableNotRendered = async (callback: ()=> Promise<void>) => {
 		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
 		try {
-			await openCellByClick(editor, 1, 0);
-			expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-			expect(cellEditor(editor)).toBeNull();
+			await callback();
 		} finally {
 			lookup.mockRestore();
 		}
+	};
+
+	test('a delayed table mounts on the next view update', async () => {
+		const editor = await createEditor(simpleTable);
+		await withTableNotRendered(async () => {
+			await openCellByClick(editor, 1, 0);
+			expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+			expect(cellEditor(editor)).toBeNull();
+		});
 
 		editor.dispatch({ selection: editor.state.selection });
 		await flush();
@@ -37,15 +43,12 @@ describe('cellEditor', () => {
 
 	test('an unavailable table does not trap keyboard navigation', async () => {
 		const editor = await createEditor(simpleTable);
-		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
-		try {
+		await withTableNotRendered(async () => {
 			await openCellByClick(editor, 1, 0);
 			const event = await pressKey(editor, 'Tab');
 			expect(event.defaultPrevented).toBe(false);
 			expect(getActiveCell(editor.state)).toBeNull();
-		} finally {
-			lookup.mockRestore();
-		}
+		});
 	});
 
 	test.each(['Next paragraph', '# Heading | more'])(
