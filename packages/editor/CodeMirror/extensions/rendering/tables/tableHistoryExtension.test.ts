@@ -136,6 +136,7 @@ describe('tableHistoryExtension', () => {
 		expect(edited).toBe('| a   | b   |\n| --- | --- |\n| z   | w   |\n\n# after');
 		expect(getActiveCell(editor.state)).toBeNull();
 		await rootCommand(editor, undo);
+		scrolled.length = 0;
 		await rootCommand(editor, redo);
 		await nextFrame();
 		expect(editor.state.doc.toString()).toBe(edited);
