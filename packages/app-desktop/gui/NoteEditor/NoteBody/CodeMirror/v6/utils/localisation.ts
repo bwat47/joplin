@@ -28,8 +28,6 @@ export default () => ({
 
 	// Table editor controls. These keys must be kept in sync with the
 	// state.phrase() calls in packages/editor renderTables.ts and tableContextMenu.ts.
-	'Add column to the right': _('Add column to the right'),
-	'Add row below': _('Add row below'),
 	'Insert row above': _('Insert row above'),
 	'Insert row below': _('Insert row below'),
 	'Insert column left': _('Insert column left'),
