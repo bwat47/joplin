@@ -88,7 +88,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 	let highlights: Highlight[] | undefined;
 	let nextHighlight = 0;
 	const appendHighlighted = (target: HTMLElement, from: number, to: number) => {
-		if (from === to) return appendText(target, from, to);
+		if (from === to) return;
 		if (!highlights) {
 			const ranges: Highlight[] = [];
 			highlightTree(tree, { style: tags => highlightingFor(state, tags) }, (from, to, classes) => {
