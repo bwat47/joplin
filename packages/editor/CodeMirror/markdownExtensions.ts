@@ -5,19 +5,9 @@ import { Autolink, Strikethrough, GFM as GitHubFlavoredMarkdownExtension } from 
 import markdownMathExtension, { inlineMathConfig } from './extensions/markdownMathExtension';
 import markdownHighlightExtension, { markdownInsertExtension } from './extensions/markdownHighlightExtension';
 import markdownFrontMatterExtension from './extensions/markdownFrontMatterExtension';
-import { toggleBolded, toggleCode, toggleItalicized, toggleMath } from './editorCommands/markdownCommands';
-import { showLinkEditor } from './utils/handleLinkEditRequests';
 import { EditorSettings } from '../types';
 
 export const markdownOpeningBrackets = '`([{\'"‘“（《「『【〔〖〘〚'.split('');
-
-export const inlineFormattingBindings = [
-	['Mod-b', toggleBolded],
-	['Mod-i', toggleItalicized],
-	['Mod-$', toggleMath],
-	['Mod-`', toggleCode],
-	['Mod-k', showLinkEditor],
-] as const;
 
 const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean) => [
 	// A cell's lines are separated by <br> in the note. Block markers on

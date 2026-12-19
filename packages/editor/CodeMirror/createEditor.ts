@@ -17,9 +17,8 @@ import { EditorProps, EditorSettings } from '../types';
 import { EditorEventType, SelectionRangeChangeEvent } from '../events';
 import {
 	decreaseIndent, increaseIndent,
-	insertOrIncreaseIndent,
+	inlineFormattingBindings, insertOrIncreaseIndent,
 } from './editorCommands/markdownCommands';
-import { inlineFormattingBindings } from './markdownExtensions';
 import { tableNextCell, tablePreviousCell } from './editorCommands/tableCommands';
 import computeSelectionFormatting from './utils/formatting/computeSelectionFormatting';
 import { selectionFormattingEqual } from '../SelectionFormatting';
