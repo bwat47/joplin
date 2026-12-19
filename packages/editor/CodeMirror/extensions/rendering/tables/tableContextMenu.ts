@@ -14,8 +14,8 @@ interface MenuItem {
 	icon: string;
 	label: string;
 	action: ()=> void;
-	highlight?: HighlightAxis;
-	danger?: boolean;
+	highlight: HighlightAxis | null;
+	danger: boolean;
 }
 
 interface OpenMenu {
@@ -34,7 +34,7 @@ const clearHighlight = (container: HTMLElement) => {
 	}
 };
 
-const highlight = (container: HTMLElement, location: CellLocation, axis?: HighlightAxis) => {
+const highlight = (container: HTMLElement, location: CellLocation, axis: HighlightAxis | null) => {
 	if (!axis) return;
 	const selector = axis === 'row' ? `[data-row="${location.row}"]` : `[data-col="${location.column}"]`;
 	for (const cell of container.querySelectorAll(selector)) {
@@ -70,18 +70,18 @@ const menuGroups = (view: EditorView, container: HTMLElement, { row: r, column: 
 	const edit = (action: TableAction) => () => applyStructuralEdit(view, container, { row: r, column: c }, action);
 
 	const insertGroup: MenuItem[] = [];
-	if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit('insertRowAbove') });
+	if (r > 0) insertGroup.push({ icon: '⤒', label: _('Insert row above'), action: edit('insertRowAbove'), highlight: null, danger: false });
 	insertGroup.push(
-		{ icon: '⤓', label: _('Insert row below'), action: edit('insertRowBelow') },
-		{ icon: '⇤', label: _('Insert column left'), action: edit('insertColumnLeft') },
-		{ icon: '⇥', label: _('Insert column right'), action: edit('insertColumnRight') },
+		{ icon: '⤓', label: _('Insert row below'), action: edit('insertRowBelow'), highlight: null, danger: false },
+		{ icon: '⇤', label: _('Insert column left'), action: edit('insertColumnLeft'), highlight: null, danger: false },
+		{ icon: '⇥', label: _('Insert column right'), action: edit('insertColumnRight'), highlight: null, danger: false },
 	);
 
 	const moveGroup: MenuItem[] = [];
-	if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit('moveRowUp'), highlight: 'row' });
-	if (r > 0 && r < bodyRows) moveGroup.push({ icon: '↓', label: _('Move row down'), action: edit('moveRowDown'), highlight: 'row' });
-	if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit('moveColumnLeft'), highlight: 'column' });
-	if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit('moveColumnRight'), highlight: 'column' });
+	if (r > 1) moveGroup.push({ icon: '↑', label: _('Move row up'), action: edit('moveRowUp'), highlight: 'row', danger: false });
+	if (r > 0 && r < bodyRows) moveGroup.push({ icon: '↓', label: _('Move row down'), action: edit('moveRowDown'), highlight: 'row', danger: false });
+	if (c > 0) moveGroup.push({ icon: '←', label: _('Move column left'), action: edit('moveColumnLeft'), highlight: 'column', danger: false });
+	if (c < cols - 1) moveGroup.push({ icon: '→', label: _('Move column right'), action: edit('moveColumnRight'), highlight: 'column', danger: false });
 
 	const deleteGroup: MenuItem[] = [
 		{

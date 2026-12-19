@@ -90,7 +90,7 @@ class CellEditorPlugin {
 	private mounted: MountedCell | null = null;
 	private reconcileScheduled = false;
 	private pendingOpen: PendingOpen | null = null;
-	private pressTimer?: number;
+	private pressTimer: number | null = null;
 	private destroyed = false;
 	private restoredSelection: EditorSelection | null = null;
 	private restoreRootFocus = false;
@@ -147,9 +147,9 @@ class CellEditorPlugin {
 	public destroy() {
 		this.destroyed = true;
 		this.pendingOpen = null;
-		if (this.pressTimer !== undefined) {
+		if (this.pressTimer !== null) {
 			this.view.dom.ownerDocument.defaultView?.clearTimeout(this.pressTimer);
-			this.pressTimer = undefined;
+			this.pressTimer = null;
 		}
 		this.unmount();
 	}
@@ -159,16 +159,16 @@ class CellEditorPlugin {
 	public onPress() {
 		const win = this.view.dom.ownerDocument.defaultView;
 		if (!win) return;
-		win.clearTimeout(this.pressTimer);
+		if (this.pressTimer !== null) win.clearTimeout(this.pressTimer);
 		this.pressTimer = win.setTimeout(() => {
-			this.pressTimer = undefined;
+			this.pressTimer = null;
 		}, 0);
 	}
 
 	// A command that refocuses the root (for example after a toolbar click) returns focus to
 	// the cell. A press means the user chose a new position instead.
 	public onRootFocus() {
-		if (this.pressTimer !== undefined) return;
+		if (this.pressTimer !== null) return;
 		queueMicrotask(() => {
 			const session = getActiveCell(this.view.state);
 			if (!session || this.pendingOpen) return;

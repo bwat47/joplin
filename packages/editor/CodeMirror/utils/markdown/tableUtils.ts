@@ -28,7 +28,7 @@ export interface Table {
 
 // Check if a pipe at position `i` in `text` is unescaped.
 // A pipe is escaped if preceded by an odd number of backslashes.
-const isUnescapedPipe = (text: string, i: number): boolean => {
+const isUnescapedPipe = (text: string, i: number) => {
 	if (text[i] !== '|') return false;
 	let backslashes = 0;
 	let j = i - 1;
@@ -187,7 +187,7 @@ export const findPipeEscapes = (text: string) => {
 };
 
 // Parse a delimiter cell (e.g. "---", ":---", "---:", ":---:") into a ColumnAlignment.
-const parseAlignment = (cell: string): ColumnAlignment => {
+const parseAlignment = (cell: string) => {
 	const trimmed = cell.trim();
 	const left = trimmed.startsWith(':');
 	const right = trimmed.endsWith(':');
@@ -200,7 +200,7 @@ const parseAlignment = (cell: string): ColumnAlignment => {
 
 // Check whether a line looks like a table delimiter row.
 // A delimiter row contains only pipes, dashes, colons, and whitespace.
-const isDelimiterRow = (line: string): boolean => {
+const isDelimiterRow = (line: string) => {
 	const trimmed = line.trim();
 	// Must contain at least one dash
 	if (!trimmed.includes('-')) return false;
@@ -215,7 +215,7 @@ const isDelimiterRow = (line: string): boolean => {
 //   | Header1 | Header2 |
 //   |---------|---------|
 //   | Cell1   | Cell2   |
-export const parseTable = (text: string): Table | null => {
+export const parseTable = (text: string) => {
 	const source = resolveTableSource(text, 0);
 	return source && tableFromSource(source);
 };
@@ -244,7 +244,7 @@ export const tableFromSource = (source: TableSource) => {
 
 // Compute the display width of each column based on the widest cell content.
 // Minimum width is 3 (for the delimiter "---").
-const computeColumnWidths = (table: Table): number[] => {
+const computeColumnWidths = (table: Table) => {
 	const colCount = table.header.cells.length;
 	const widths: number[] = new Array(colCount).fill(3);
 
@@ -268,7 +268,7 @@ const cellPadding = (length: number, width: number, alignment: ColumnAlignment) 
 };
 
 // Build a delimiter string for a column, e.g. "---", ":---", "---:", ":---:"
-const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
+const buildDelimiter = (width: number, alignment: ColumnAlignment) => {
 	switch (alignment) {
 	case ColumnAlignment.Left:
 		return `:${'-'.repeat(width - 1)}`;
@@ -282,7 +282,7 @@ const buildDelimiter = (width: number, alignment: ColumnAlignment): string => {
 };
 
 // Serialize a row of cells into a Markdown table line.
-const serializeRow = (cells: TableCell[], widths: number[], alignments: ColumnAlignment[]): string => {
+const serializeRow = (cells: TableCell[], widths: number[], alignments: ColumnAlignment[]) => {
 	const parts = cells.map((cell, i) => {
 		const { left, right } = cellPadding(cell.content.length, widths[i], alignments[i]);
 		return ' '.repeat(left) + cell.content + ' '.repeat(right);
@@ -297,7 +297,7 @@ const serializeDelimiter = (widths: number[], alignments: ColumnAlignment[]) => 
 
 // Convert a Table object back into a Markdown table string.
 // Columns are padded to align pipes.
-export const serializeTable = (table: Table): string => {
+export const serializeTable = (table: Table) => {
 	const widths = computeColumnWidths(table);
 	const lines: string[] = [];
 
@@ -400,11 +400,11 @@ export const normalizeAfterEdit = (source: TableSource, active: EditedCell, cont
 // ---------------------------------------------------------------------------
 
 // Create an empty row with the specified number of columns.
-const emptyRow = (colCount: number): TableRow => {
+const emptyRow = (colCount: number) => {
 	return { cells: new Array(colCount).fill(null).map(() => ({ content: '' })) };
 };
 
-const assertAfterIndex = (afterIndex: number, max: number): void => {
+const assertAfterIndex = (afterIndex: number, max: number) => {
 	if (!Number.isInteger(afterIndex) || afterIndex < -1 || afterIndex > max) {
 		throw new RangeError(`afterIndex must be an integer between -1 and ${max}`);
 	}
@@ -412,7 +412,7 @@ const assertAfterIndex = (afterIndex: number, max: number): void => {
 
 // Insert a new empty row after the given index.
 // Use afterIndex = -1 to insert at the beginning of the body.
-const addRow = (table: Table, afterIndex: number): Table => {
+const addRow = (table: Table, afterIndex: number) => {
 	assertAfterIndex(afterIndex, table.body.length - 1);
 	const colCount = table.header.cells.length;
 	const newBody = [...table.body];
@@ -423,10 +423,10 @@ const addRow = (table: Table, afterIndex: number): Table => {
 
 // Insert a new empty column after the given index.
 // Use afterIndex = -1 to insert at the beginning.
-const addColumn = (table: Table, afterIndex: number): Table => {
+const addColumn = (table: Table, afterIndex: number) => {
 	assertAfterIndex(afterIndex, table.header.cells.length - 1);
 	const insertAt = afterIndex + 1;
-	const emptyCell = (): TableCell => ({ content: '' });
+	const emptyCell = () => ({ content: '' });
 
 	const newHeader: TableRow = {
 		cells: [...table.header.cells],
@@ -448,7 +448,7 @@ const addColumn = (table: Table, afterIndex: number): Table => {
 // Delete a row at the given index.
 // Returns null if the table would become invalid (no body rows is fine,
 // but we need at least a header).
-const deleteRow = (table: Table, rowIndex: number): Table | null => {
+const deleteRow = (table: Table, rowIndex: number) => {
 	if (rowIndex < 0 || rowIndex >= table.body.length) return null;
 
 	const newBody = table.body.filter((_, i) => i !== rowIndex);
@@ -457,7 +457,7 @@ const deleteRow = (table: Table, rowIndex: number): Table | null => {
 
 // Delete a column at the given index.
 // Returns null if the table would have zero columns.
-const deleteColumn = (table: Table, colIndex: number): Table | null => {
+const deleteColumn = (table: Table, colIndex: number) => {
 	const colCount = table.header.cells.length;
 	if (colCount <= 1) return null;
 	if (colIndex < 0 || colIndex >= colCount) return null;
@@ -476,7 +476,7 @@ const deleteColumn = (table: Table, colIndex: number): Table | null => {
 };
 
 // Swap two body rows. Row indices are 0-based body indices.
-const swapRows = (table: Table, indexA: number, indexB: number): Table | null => {
+const swapRows = (table: Table, indexA: number, indexB: number) => {
 	if (indexA < 0 || indexA >= table.body.length) return null;
 	if (indexB < 0 || indexB >= table.body.length) return null;
 	if (indexA === indexB) return table;
@@ -488,13 +488,13 @@ const swapRows = (table: Table, indexA: number, indexB: number): Table | null =>
 };
 
 // Swap two columns by index.
-const swapColumns = (table: Table, indexA: number, indexB: number): Table | null => {
+const swapColumns = (table: Table, indexA: number, indexB: number) => {
 	const colCount = table.header.cells.length;
 	if (indexA < 0 || indexA >= colCount) return null;
 	if (indexB < 0 || indexB >= colCount) return null;
 	if (indexA === indexB) return table;
 
-	const swapInRow = (cells: TableCell[]): TableCell[] => {
+	const swapInRow = (cells: TableCell[]) => {
 		const newCells = [...cells];
 		[newCells[indexA], newCells[indexB]] = [newCells[indexB], newCells[indexA]];
 		return newCells;
@@ -562,7 +562,7 @@ export const editTable = (source: TableSource, { row, column }: CellLocation, ac
 // ---------------------------------------------------------------------------
 
 // Generate a new empty Markdown table with the specified dimensions.
-export const generateTable = (rows: number, columns: number): string => {
+export const generateTable = (rows: number, columns: number) => {
 	if (!Number.isInteger(columns) || columns <= 0) throw new RangeError('columns must be a positive integer');
 	if (!Number.isInteger(rows) || rows < 0) throw new RangeError('rows must be a non-negative integer');
 
