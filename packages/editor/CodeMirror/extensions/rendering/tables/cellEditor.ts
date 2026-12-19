@@ -109,7 +109,7 @@ class CellEditorPlugin {
 	}
 
 	public cancelDelayedOpen() {
-		if (this.pendingOpen && !this.reconcileScheduled && !this.mounted) {
+		if (this.isWaitingForWidget()) {
 			this.view.dispatch({ effects: closeCellEffect.of(null) });
 		}
 	}
@@ -180,6 +180,10 @@ class CellEditorPlugin {
 			this.mirrorFromRoot(mounted, session);
 			focus('cellEditor', mounted.editor);
 		});
+	}
+
+	private isWaitingForWidget() {
+		return !!this.pendingOpen && !this.reconcileScheduled && !this.mounted;
 	}
 
 	// CodeMirror updates the DOM after plugins, so mounting waits for a microtask.
