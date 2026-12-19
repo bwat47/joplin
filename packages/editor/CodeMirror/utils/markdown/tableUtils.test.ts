@@ -1,5 +1,16 @@
 import { CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
 
+type EditTableCase = {
+	action: TableAction;
+	cell: CellLocation;
+	expected: ReturnType<typeof editTable>;
+};
+
+type EditTableSourceCase = EditTableCase & {
+	label: string;
+	markdown: string;
+};
+
 describe('tableUtils', () => {
 
 	const applyEdits = (text: string, edits: TextEdit[]) => {
@@ -64,7 +75,7 @@ describe('tableUtils', () => {
 	});
 
 	const header = '| a   | b   |\n| --- | --- |';
-	test.each<{ action: TableAction; cell: CellLocation; expected: ReturnType<typeof editTable> }>([
+	test.each<EditTableCase>([
 		{ action: 'insertRowAbove', cell: { row: 1, column: 1 }, expected: { text: `${header}\n|     |     |\n| x   | y   |\n| z   | w   |`, opensCell: true, target: { row: 1, column: 1 } } },
 		{ action: 'insertRowAbove', cell: { row: 0, column: 0 }, expected: null },
 		{ action: 'insertRowBelow', cell: { row: 2, column: 0 }, expected: { text: `${header}\n| x   | y   |\n| z   | w   |\n|     |     |`, opensCell: true, target: { row: 3, column: 0 } } },
@@ -83,7 +94,7 @@ describe('tableUtils', () => {
 		expect(editTable(source, cell, action)).toEqual(expected);
 	});
 
-	test.each<{ label: string; markdown: string; cell: CellLocation; action: TableAction; expected: ReturnType<typeof editTable> }>([
+	test.each<EditTableSourceCase>([
 		{ label: 'remove the table when deleting its only column', markdown: '| a |\n|---|\n| x |', cell: { row: 1, column: 0 }, action: 'deleteColumn', expected: { text: '', opensCell: false, target: null } },
 		{ label: 'remove the table when deleting the header of a table with no body rows', markdown: '| a | b |\n|---|---|', cell: { row: 0, column: 1 }, action: 'deleteRow', expected: { text: '', opensCell: false, target: null } },
 		{ label: 'keep column alignment when deleting the header', markdown: '| a | b |\n|:--|--:|\n| x | y |', cell: { row: 0, column: 1 }, action: 'deleteRow', expected: { text: '| x   |   y |\n| :-- | --: |', opensCell: false, target: { row: 0, column: 1 } } },
