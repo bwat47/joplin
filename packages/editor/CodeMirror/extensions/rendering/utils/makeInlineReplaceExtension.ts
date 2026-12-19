@@ -4,7 +4,7 @@
 import { EditorView, Decoration, DecorationSet, WidgetType } from '@codemirror/view';
 import { ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
-import { EditorState, Facet, Range } from '@codemirror/state';
+import { EditorState, Range } from '@codemirror/state';
 import { SyntaxNodeRef } from '@lezer/common';
 import { ReplacementExtension } from '../types';
 import nodeIntersectsSelection from './nodeIntersectsSelection';
@@ -13,15 +13,10 @@ import renderedSelection, { hiddenSyntaxFacet, updateInlineDecorationsEffect } f
 import { HiddenSyntaxRange } from './normalizeRenderedSelection';
 import { searchPanelOpen } from '@codemirror/search';
 
-interface SourceRange {
+interface VisibleRange {
 	from: number;
 	to: number;
 }
-
-// Ranges whose raw Markdown source inline replacement extensions should leave as-is.
-export const sourceRangesFacet = Facet.define<SourceRange | null, readonly SourceRange[]>({
-	combine: values => values.filter((range): range is SourceRange => range !== null),
-});
 
 const makeInlineReplacePlugin = (extensionSpec: ReplacementExtension) => ViewPlugin.fromClass(class {
 	public decorations: DecorationSet = Decoration.set([]);
@@ -31,9 +26,8 @@ const makeInlineReplacePlugin = (extensionSpec: ReplacementExtension) => ViewPlu
 		this.updateDecorations(view.state, view.visibleRanges);
 	}
 
-	private updateDecorations(state: EditorState, visibleRanges: readonly SourceRange[]) {
+	private updateDecorations(state: EditorState, visibleRanges: readonly VisibleRange[]) {
 		const doc = state.doc;
-		const sourceRanges = state.facet(sourceRangesFacet);
 		let selection = state.selection;
 		const initialSelection = this.view.plugin(renderedSelection)?.initialSelection;
 		if (initialSelection) {
@@ -82,8 +76,6 @@ const makeInlineReplacePlugin = (extensionSpec: ReplacementExtension) => ViewPlu
 			syntaxTree(state).iterate({
 				from, to,
 				enter: node => {
-					// Only skip syntax inside ranges explicitly shown as raw source.
-					if (sourceRanges.some(range => node.from >= range.from && node.to <= range.to)) return false;
 					parentTagCounts.set(node.name, (parentTagCounts.get(node.name) ?? 0) + 1);
 
 					const strategy = extensionSpec.getRevealStrategy?.(node, state, parentTagCounts) ?? 'line';
@@ -109,7 +101,6 @@ const makeInlineReplacePlugin = (extensionSpec: ReplacementExtension) => ViewPlu
 					if (!shouldHide) {
 						decorateNode(node);
 					}
-					return true;
 				},
 				leave: node => {
 					parentTagCounts.set(node.name, (parentTagCounts.get(node.name) ?? 0) - 1);
@@ -153,9 +144,7 @@ const makeInlineReplacePlugin = (extensionSpec: ReplacementExtension) => ViewPlu
 			|| extensionSpec.shouldFullReRender?.(transaction)
 		));
 
-		if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged || forceUpdate
-			|| searchPanelOpen(update.startState) !== searchPanelOpen(update.state)
-			|| update.startState.facet(sourceRangesFacet) !== update.state.facet(sourceRangesFacet)) {
+		if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged || forceUpdate || searchPanelOpen(update.startState) !== searchPanelOpen(update.state)) {
 			this.updateDecorations(update.state, update.view.visibleRanges);
 		}
 	}

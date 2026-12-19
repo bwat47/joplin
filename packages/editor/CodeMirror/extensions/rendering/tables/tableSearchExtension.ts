@@ -3,7 +3,6 @@ import { searchPanelOpen, setSearchQuery } from '@codemirror/search';
 import { EditorState, MapMode, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { cellAtPosition, CellLocation, TextRange } from '../../../utils/markdown/tableUtils';
-import { sourceRangesFacet } from '../utils/makeInlineReplaceExtension';
 import { closeCellEffect, getActiveCell } from './activeCellState';
 import { findTableRange, readTableSource, tableTreeReady } from './tableSource';
 import { cellElementAt, findTableContainer } from './tableDom';
@@ -91,7 +90,6 @@ const tableSearchState = StateField.define<TableSearchState>({
 		return target ? { type: 'outlined', tableFrom: range.from, target } : null;
 	},
 	provide: field => [
-		sourceRangesFacet.from(field, revealedRange),
 		EditorView.decorations.compute([field, 'doc'], state => {
 			const table = revealedRange(state.field(field));
 			if (!table) return Decoration.none;
