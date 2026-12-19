@@ -91,11 +91,11 @@ describe('tableHistoryExtension', () => {
 	});
 
 	test.each([
-		{ command: tableAddRow, row: 2, column: 0 },
-		{ command: tableAddColumn, row: 1, column: 2 },
-		{ command: tableDeleteRow, row: 1, column: 1 },
-		{ command: tableDeleteColumn, row: 1, column: 0 },
-	])('repeated keyboard undo and redo restore the selection and focus after $command', async ({ command, row, column }) => {
+		{ label: 'adding a row', command: tableAddRow, row: 2, column: 0 },
+		{ label: 'adding a column', command: tableAddColumn, row: 1, column: 2 },
+		{ label: 'deleting a row', command: tableDeleteRow, row: 1, column: 1 },
+		{ label: 'deleting a column', command: tableDeleteColumn, row: 1, column: 0 },
+	])('repeated keyboard undo and redo restore the selection and focus after $label', async ({ command, row, column }) => {
 		const source = 'before\n\n| a   | b   |\n| --- | --- |\n| x   | cat |\n| z   | w   |\n\nafter';
 		const editor = await createEditor(source);
 		const nested = await openCellByClick(editor, 1, 1);

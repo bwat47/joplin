@@ -1,4 +1,4 @@
-import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick } from '../../testing/tableTestUtils';
+import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick, openContextMenu } from '../../testing/tableTestUtils';
 import { getActiveCell } from './tables/activeCellState';
 
 describe('renderTables', () => {
@@ -11,8 +11,7 @@ describe('renderTables', () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| C | D |', { readOnly: true });
 		expect(editor.dom.querySelector('.cm-tw-ac-wrap, .cm-tw-ar-wrap')).toBeNull();
 
-		cellElement(editor, 0, 0).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
-		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
+		expect(openContextMenu(editor, 0, 0)).toBeNull();
 
 		await clickElement(cellElement(editor, 1, 0));
 		expect(getActiveCell(editor.state)).toBeNull();

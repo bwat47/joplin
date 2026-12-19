@@ -40,8 +40,7 @@ describe('cellEditor', () => {
 		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
 		try {
 			await openCellByClick(editor, 1, 0);
-			const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-			editor.contentDOM.dispatchEvent(event);
+			const event = await pressKey(editor, 'Tab');
 			expect(event.defaultPrevented).toBe(false);
 			expect(getActiveCell(editor.state)).toBeNull();
 		} finally {
@@ -51,11 +50,10 @@ describe('cellEditor', () => {
 
 	test.each(['Next paragraph', '# Heading | more'])(
 		'opening and editing a table preserves the following block "%s"', async following => {
-			const table = simpleTable;
-			const editor = await createEditor(`Intro\n\n${table}\n${following}`);
+			const editor = await createEditor(`Intro\n\n${simpleTable}\n${following}`);
 			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
 			const nested = await openCellByClick(editor, 1, 0);
-			expect(editor.state.doc.toString()).toBe(`Intro\n\n${table}\n${following}`);
+			expect(editor.state.doc.toString()).toBe(`Intro\n\n${simpleTable}\n${following}`);
 			type(nested, 'longer');
 			expect(getActiveCell(editor.state)?.tableTo).toBe(editor.state.doc.line(5).to);
 			await rootCommand(editor, tableAddRow);
@@ -845,6 +843,5 @@ describe('cellEditor', () => {
 		await flush();
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(document.activeElement).toBe(input);
-		input.remove();
 	});
 });

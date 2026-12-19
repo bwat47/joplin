@@ -26,6 +26,23 @@ const selected = (editor: EditorView) => {
 
 const outlinedCells = (editor: EditorView) => [...editor.dom.querySelectorAll('.cm-tw-match-current')];
 
+const unparsedMarkdown = `${'paragraph\n\n'.repeat(500)}| A | B |\n|---|---|\n| apple | pear |`;
+
+const createUnparsedEditor = (readOnly = false) => {
+	const editor = trackEditor(new EditorView({
+		doc: unparsedMarkdown,
+		extensions: [
+			markdownLanguage({ extensions: [GithubFlavoredMarkdownExt] }),
+			editorSettingsExtension(createEditorSettings(1)),
+			...(readOnly ? [EditorState.readOnly.of(true)] : []),
+			renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
+		],
+	}));
+	document.body.appendChild(editor.dom);
+	expect(syntaxTreeAvailable(editor.state, unparsedMarkdown.length)).toBe(false);
+	return editor;
+};
+
 describe('tableSearchExtension', () => {
 	afterEach(cleanupEditors);
 
@@ -262,7 +279,7 @@ describe('tableSearchExtension', () => {
 		expect(cellEditor(readOnly)).toBeNull();
 		expect(selected(readOnly)).toBe('apple');
 		expect(readOnly.dom.querySelectorAll('.cm-searchMatch')).toHaveLength(2);
-		closeSearchPanel(readOnly);
+		await rootCommand(readOnly, closeSearchPanel);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 0)]);
 		await rootCommand(readOnly, findNext);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 1)]);
@@ -285,36 +302,18 @@ describe('tableSearchExtension', () => {
 		expect(editor.dom.querySelectorAll('.cm-tw')).toHaveLength(2);
 	});
 
-	test('reveals or activates an unparsed table once the syntax tree catches up', async () => {
-		const prefix = 'paragraph\n\n'.repeat(500);
-		const markdown = `${prefix}| A | B |\n|---|---|\n| apple | pear |`;
-		const createUnparsedEditor = (readOnly = false) => {
-			const settings = createEditorSettings(1);
-			const editor = trackEditor(new EditorView({
-				doc: markdown,
-				extensions: [
-					markdownLanguage({ extensions: [GithubFlavoredMarkdownExt] }),
-					editorSettingsExtension(settings),
-					...(readOnly ? [EditorState.readOnly.of(true)] : []),
-					renderTables({ resolveImageSrc: async () => '', openLink: () => {} }),
-				],
-			}));
-			document.body.appendChild(editor.dom);
-			expect(syntaxTreeAvailable(editor.state, markdown.length)).toBe(false);
-			return editor;
-		};
-
-		// Moving away before parsing finishes cancels the pending match.
-		const cancelled = createUnparsedEditor();
-		searchFor(cancelled, 'apple');
-		await rootCommand(cancelled, findNext);
-		cancelled.dispatch({ selection: { anchor: markdown.indexOf('pear') } });
-		forceParsing(cancelled, cancelled.state.doc.length);
+	test('moving away before an unparsed table is parsed cancels the pending match', async () => {
+		const editor = createUnparsedEditor();
+		searchFor(editor, 'apple');
+		await rootCommand(editor, findNext);
+		editor.dispatch({ selection: { anchor: unparsedMarkdown.indexOf('pear') } });
+		forceParsing(editor, editor.state.doc.length);
 		await flush();
-		expect(cancelled.dom.querySelector('.cm-tw-source')).toBeNull();
-		expect(cancelled.dom.querySelector('.cm-tw')).not.toBeNull();
+		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
+		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
+	});
 
-		// Panel open: table is revealed as raw source when parsing catches up.
+	test('reveals an unparsed table as source once parsing catches up while the search panel is open', async () => {
 		const editor = createUnparsedEditor();
 		searchFor(editor, 'apple');
 		await rootCommand(editor, findNext);
@@ -323,26 +322,28 @@ describe('tableSearchExtension', () => {
 		await flush();
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
+	});
 
-		// Panel closed (editable): cell editor activates once parsing catches up.
-		const closed = createUnparsedEditor();
-		searchFor(closed, 'apple');
-		await rootCommand(closed, closeSearchPanel);
-		await rootCommand(closed, findNext);
-		expect(cellEditor(closed)).toBeNull();
-		forceParsing(closed, closed.state.doc.length);
+	test('activates the cell editor for an unparsed table once parsing catches up with the search panel closed', async () => {
+		const editor = createUnparsedEditor();
+		searchFor(editor, 'apple');
+		await rootCommand(editor, closeSearchPanel);
+		await rootCommand(editor, findNext);
+		expect(cellEditor(editor)).toBeNull();
+		forceParsing(editor, editor.state.doc.length);
 		await flush();
-		expect(selected(cellEditor(closed)!)).toBe('apple');
+		expect(selected(cellEditor(editor)!)).toBe('apple');
+	});
 
-		// Panel closed (read-only): fallback cell outline appears once parsing catches up.
-		const readOnly = createUnparsedEditor(true);
-		searchFor(readOnly, 'apple');
-		await rootCommand(readOnly, closeSearchPanel);
-		await rootCommand(readOnly, findNext);
-		expect(readOnly.dom.querySelector('.cm-tw-match-current')).toBeNull();
-		forceParsing(readOnly, readOnly.state.doc.length);
+	test('outlines the matching cell of an unparsed read-only table once parsing catches up with the search panel closed', async () => {
+		const editor = createUnparsedEditor(true);
+		searchFor(editor, 'apple');
+		await rootCommand(editor, closeSearchPanel);
+		await rootCommand(editor, findNext);
+		expect(editor.dom.querySelector('.cm-tw-match-current')).toBeNull();
+		forceParsing(editor, editor.state.doc.length);
 		await flush();
-		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 0)]);
+		expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 0)]);
 	});
 
 	test('undoing and redoing a search-panel replace activates the affected cell', async () => {
