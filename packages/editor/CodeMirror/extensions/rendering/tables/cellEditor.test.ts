@@ -480,34 +480,21 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBeGreaterThan(editor.state.doc.line(5).to);
 	});
 
-	test('arrow keys insert a blank line when exiting a table at the start or end of the document', async () => {
-		const editor = await createEditor(simpleTable);
-		const topLeft = await openCellByClick(editor, 0, 0);
-		topLeft.dispatch({ selection: EditorSelection.cursor(0) });
-		await pressKey(topLeft, 'ArrowUp');
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.state.doc.toString()).toBe(`\n${simpleTable}`);
-		expect(editor.state.selection.main.head).toBe(0);
-
-		const bottomRight = await openCellByClick(editor, 1, 1);
-		await pressKey(bottomRight, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.state.doc.toString()).toBe(`\n${simpleTable}\n`);
-		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
-	});
-
-	test('exiting an unpadded edge table inserts a newline without encoding it as cell content', async () => {
-		const source = 'A|B\n---|---\nx|y';
+	// The exact doc match also checks the unpadded newline isn't encoded as cell content.
+	test.each([
+		{ label: 'padded', source: simpleTable, before: 'ArrowUp', after: 'ArrowDown' },
+		{ label: 'unpadded', source: 'A|B\n---|---\nx|y', before: 'ArrowLeft', after: 'ArrowRight' },
+	])('arrow keys insert a blank line when exiting a $label table at the start or end of the document', async ({ source, before, after }) => {
 		const editor = await createEditor(source);
 		const topLeft = await openCellByClick(editor, 0, 0);
 		topLeft.dispatch({ selection: EditorSelection.cursor(0) });
-		await pressKey(topLeft, 'ArrowLeft');
+		await pressKey(topLeft, before);
 		expect(getActiveCell(editor.state)).toBeNull();
 		expect(editor.state.doc.toString()).toBe(`\n${source}`);
 		expect(editor.state.selection.main.head).toBe(0);
 
 		const bottomRight = await openCellByClick(editor, 1, 1);
-		await pressKey(bottomRight, 'ArrowRight');
+		await pressKey(bottomRight, after);
 		expect(getActiveCell(editor.state)).toBeNull();
 		expect(editor.state.doc.toString()).toBe(`\n${source}\n`);
 		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
@@ -813,9 +800,12 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 	});
 
-	test('should remove root contentDOM from tab order while a cell is active and restore its tabindex', async () => {
-		const editor = await createEditor(simpleTable);
-		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
+	test.each([
+		{ label: 'no tabindex', extensions: [], initial: null },
+		{ label: 'a configured tabindex', extensions: [EditorView.contentAttributes.of({ tabindex: '0' })], initial: '0' },
+	])('should remove root contentDOM from tab order while a cell is active and restore $label', async ({ extensions, initial }) => {
+		const editor = await createEditor(simpleTable, { extensions });
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe(initial);
 
 		const first = await openCellByClick(editor, 1, 0);
 		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
@@ -824,20 +814,7 @@ describe('cellEditor', () => {
 		expect(editor.contentDOM.getAttribute('tabindex')).toBe('-1');
 
 		await pressKey(cellEditor(editor)!, 'Escape');
-		expect(editor.contentDOM.getAttribute('tabindex')).toBeNull();
-
-		// A tabindex from another contentAttributes source is restored on close.
-		const withTabIndex = await createEditor(simpleTable, {
-			extensions: [EditorView.contentAttributes.of({ tabindex: '0' })],
-		});
-		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('0');
-		const reopened = await openCellByClick(withTabIndex, 1, 0);
-		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('-1');
-		await pressKey(reopened, 'Tab');
-		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('-1');
-
-		await pressKey(cellEditor(withTabIndex)!, 'Escape');
-		expect(withTabIndex.contentDOM.getAttribute('tabindex')).toBe('0');
+		expect(editor.contentDOM.getAttribute('tabindex')).toBe(initial);
 	});
 
 	test('moving the root selection inside a rendered table activates the matching cell', async () => {
