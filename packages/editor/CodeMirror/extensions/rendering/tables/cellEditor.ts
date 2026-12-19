@@ -2,7 +2,7 @@ import { Compartment, EditorSelection, EditorState, Extension, Prec, SelectionRa
 import { closeSearchPanel, findNext, findPrevious, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { emacsStyleKeymap, insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
+import { emacsStyleKeymap, insertNewline, redo, standardKeymap, undo } from '@codemirror/commands';
 import { highlightingFor, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { focus } from '@joplin/lib/utils/focusHandler';
@@ -418,7 +418,6 @@ class CellEditorPlugin {
 				{ key: 'ArrowRight', run: nested => moveCellHorizontally(root, nested, 1) },
 				{ key: 'ArrowUp', run: nested => moveCellVertically(root, nested, -1) },
 				{ key: 'ArrowDown', run: nested => moveCellVertically(root, nested, 1) },
-				{ key: 'Mod-a', run: selectAll },
 				{ key: 'Mod-f', run: this.rootCommand(view => searchPanelOpen(view.state) ? closeSearchPanel(view) : openSearchPanel(view)) },
 				{ key: 'Mod-g', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious), preventDefault: true },
 				{ key: 'F3', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious), preventDefault: true },
