@@ -10,8 +10,7 @@ import { EditorSettings } from '../types';
 export const markdownOpeningBrackets = '`([{\'"‘“（《「『【〔〖〘〚'.split('');
 
 const markdownExtensions = (settings: EditorSettings | null, inlineOnly: boolean) => [
-	// A cell's lines are separated by <br> in the note. Block markers on
-	// those lines are literal text, even when the cursor moves away.
+	// Table cell lines are separated by <br> in the note, so block syntax is treated as literal text.
 	inlineOnly ? [
 		Autolink, Strikethrough,
 		{ remove: [
