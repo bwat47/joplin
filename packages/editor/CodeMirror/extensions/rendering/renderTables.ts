@@ -242,7 +242,6 @@ const tableTheme = EditorView.theme({
 		whiteSpace: 'pre',
 		overflowWrap: 'normal',
 		wordBreak: 'normal',
-		fontFamily: 'var(--joplin-monospace-font, monospace)',
 	},
 	'& .cm-tw-match-current': {
 		outline: '2px solid var(--joplin-color3, #0078ff)',
