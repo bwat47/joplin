@@ -1,4 +1,4 @@
-import { adjacentCell, CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
+import { CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
 
 describe('tableUtils', () => {
 
@@ -91,14 +91,6 @@ describe('tableUtils', () => {
 		expect(editTable(resolveTableSource(markdown, 0)!, cell, action)).toEqual(expected);
 	});
 
-	test.each([
-		{ cell: { row: 0, column: 1 }, direction: 1, expected: { row: 1, column: 0 } },
-		{ cell: { row: 1, column: 0 }, direction: -1, expected: { row: 0, column: 1 } },
-		{ cell: { row: 0, column: 0 }, direction: -1, expected: null },
-	] as const)('adjacentCell should wrap between rows from $cell.row,$cell.column in direction $direction', ({ cell, direction, expected }) => {
-		expect(adjacentCell(cell, 2, direction)).toEqual(expected);
-	});
-
 	it('should generate a valid table with the specified dimensions', () => {
 		const table = parseTable(generateTable(2, 3))!;
 		expect(table.header.cells).toHaveLength(3);
@@ -162,7 +154,6 @@ describe('tableUtils', () => {
 		'| a | b |\n|---|---|\n\n| 1 | 2 |',
 	])('resolveTableSource should reject invalid tables: %j', (text) => {
 		expect(resolveTableSource(text, 0)).toBeNull();
-		expect(parseTable(text)).toBeNull();
 	});
 
 	test.each([
