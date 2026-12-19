@@ -3,13 +3,12 @@ import { closeSearchPanel, findNext, findPrevious, openSearchPanel, searchPanelO
 import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { emacsStyleKeymap, insertNewline, redo, selectAll, standardKeymap, undo } from '@codemirror/commands';
-import { syntaxHighlighting } from '@codemirror/language';
+import { highlightingFor, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import { classHighlighter } from '@lezer/highlight';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import { EditorKeymap } from '../../../../types';
 import { inlineFormattingBindings, markdownLanguageExtension, markdownOpeningBrackets } from '../../../markdownExtensions';
-import { createHighlighting, focusedSelectionColors } from '../../../theme';
+import { focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
@@ -397,11 +396,11 @@ class CellEditorPlugin {
 		return [
 			settings ? [
 				markdownLanguageExtension(settings, true),
-				createHighlighting(settings.themeData),
 				decoratorExtension,
 			] : [],
 			inlinePreview.of(previewExtensions(root.state)),
-			syntaxHighlighting(classHighlighter),
+			// The root's highlight styles are already mounted. Defining new ones per cell would leak their CSS rules.
+			syntaxHighlighting({ style: tags => highlightingFor(root.state, tags) }),
 			EditorView.lineWrapping,
 			EditorView.contentAttributes.of({
 				autocapitalize: 'sentences',

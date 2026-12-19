@@ -2,7 +2,7 @@ import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettin
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { syntaxHighlighting } from '@codemirror/language';
 import { classHighlighter } from '@lezer/highlight';
-import { createHighlighting } from '../../../theme';
+import createTheme from '../../../theme';
 import createEditorSettings from '../../../../testing/createEditorSettings';
 import visibleEditorText from '../../../testing/visibleEditorText';
 import { getActiveCell } from './activeCellState';
@@ -121,7 +121,7 @@ describe('renderInlineMarkdown', () => {
 		const settings = createEditorSettings(1);
 		settings.markdownInsertEnabled = false;
 		const state = EditorState.create({ extensions: [
-			editorSettingsFacet.of(settings), createHighlighting(settings.themeData), syntaxHighlighting(classHighlighter),
+			editorSettingsFacet.of(settings), createTheme(settings.themeData), syntaxHighlighting(classHighlighter),
 		] });
 		const source = '++insert++ [label] https://example.com [^1] $x+2$ <small title="test">2</small>';
 		const div = render(`**bold** ${source}`, state);
