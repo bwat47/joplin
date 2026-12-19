@@ -246,17 +246,6 @@ const tableTheme = EditorView.theme({
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.18))',
 		borderRadius: '4px',
 	},
-	'& .cm-line.cm-tw-source': {
-		// A long row must not increase the wrapping width of surrounding paragraphs.
-		contain: 'inline-size',
-		whiteSpace: 'pre',
-		overflowWrap: 'normal',
-		wordBreak: 'normal',
-	},
-	'& .cm-tw-match-current': {
-		outline: '2px solid var(--joplin-color3, #0078ff)',
-		outlineOffset: '-2px',
-	},
 	[`& .${cellTextClass} a[href]`]: {
 		textDecoration: 'underline',
 	},

@@ -7,7 +7,9 @@ import { closeCellEffect, getActiveCell } from './activeCellState';
 import { findTableRange, readTableSource, tableTreeReady } from './tableSource';
 import { cellElementAt, findTableContainer } from './tableDom';
 
-const sourceLine = Decoration.line({ class: 'cm-tw-source' });
+const sourceLineClass = 'cm-tw-source';
+const currentMatchClass = 'cm-tw-match-current';
+const sourceLine = Decoration.line({ class: sourceLineClass });
 
 type TableSearchState =
 	| { type: 'pending' }
@@ -128,7 +130,7 @@ const matchOutlinePlugin = ViewPlugin.fromClass(class {
 	}
 
 	private clearCell() {
-		this.cell?.classList.remove('cm-tw-match-current');
+		this.cell?.classList.remove(currentMatchClass);
 		this.cell = null;
 	}
 
@@ -140,7 +142,7 @@ const matchOutlinePlugin = ViewPlugin.fromClass(class {
 		const cell = container && cellElementAt(container, target);
 		if (!cell) return;
 		this.cell = cell;
-		cell.classList.add('cm-tw-match-current');
+		cell.classList.add(currentMatchClass);
 
 		// CodeMirror handles vertical scrolling. Move only the table's own scroller.
 		view.requestMeasure({
@@ -166,7 +168,22 @@ const matchOutlinePlugin = ViewPlugin.fromClass(class {
 	}
 });
 
+const searchTheme = EditorView.theme({
+	[`& .cm-line.${sourceLineClass}`]: {
+		// A long row must not increase the wrapping width of surrounding paragraphs.
+		contain: 'inline-size',
+		whiteSpace: 'pre',
+		overflowWrap: 'normal',
+		wordBreak: 'normal',
+	},
+	[`& .${currentMatchClass}`]: {
+		outline: '2px solid var(--joplin-color3, #0078ff)',
+		outlineOffset: '-2px',
+	},
+});
+
 const tableSearchExtension = [
+	searchTheme,
 	tableSearchState,
 	searchTableSync,
 	matchOutlinePlugin,
