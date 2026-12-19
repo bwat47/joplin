@@ -1,7 +1,7 @@
 import makeInlineReplaceExtension from './utils/makeInlineReplaceExtension';
 import { Decoration } from '@codemirror/view';
 import htmlNodeInfo, { HtmlNodeInfo } from '../../utils/htmlNodeInfo';
-import { findClosingTag, getMatchingTagRange, isMatchingOpeningTag, spanColor } from './utils/inlineHtml';
+import { findClosingTag, getMatchingTagRange, InlineHtmlTagName, isMatchingOpeningTag, spanColor } from './utils/inlineHtml';
 import { SyntaxNodeRef } from '@lezer/common';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import makeHideReplaceExtension from './utils/makeHideReplaceExtension';
@@ -59,11 +59,12 @@ const createHtmlReplacementExtension = (tagName: string, onRenderContent: OnRend
 };
 
 
-export default [
-	createHtmlReplacementExtension('sub', () => Decoration.mark({ tagName: 'sub' })),
-	createHtmlReplacementExtension('sup', () => Decoration.mark({ tagName: 'sup' })),
-	createHtmlReplacementExtension('strike', () => Decoration.mark({ tagName: 'strike' })),
-	createHtmlReplacementExtension('span', (info) => {
+// Keyed by the tags table cells render, so the two cannot drift apart.
+const tagDecorations: Record<InlineHtmlTagName, OnRenderTagContent> = {
+	sub: () => Decoration.mark({ tagName: 'sub' }),
+	sup: () => Decoration.mark({ tagName: 'sup' }),
+	strike: () => Decoration.mark({ tagName: 'strike' }),
+	span: (info) => {
 		const color = spanColor(info);
 
 		return Decoration.mark({
@@ -71,5 +72,7 @@ export default [
 				style: color ? `color: ${color};` : '',
 			},
 		});
-	}),
-].flat();
+	},
+};
+
+export default Object.entries(tagDecorations).flatMap(([tagName, render]) => createHtmlReplacementExtension(tagName, render));

@@ -2,7 +2,7 @@ import { SyntaxNodeRef } from '@lezer/common';
 import htmlNodeInfo, { HtmlNodeInfo, HtmlSource } from '../../../utils/htmlNodeInfo';
 
 const supportedInlineHtmlTags = ['sub', 'sup', 'strike', 'span'] as const;
-type InlineHtmlTagName = typeof supportedInlineHtmlTags[number];
+export type InlineHtmlTagName = typeof supportedInlineHtmlTags[number];
 
 const isMatchingTag = (tagName: string, info: HtmlNodeInfo) => {
 	return info.tagName()?.toLowerCase() === tagName;
