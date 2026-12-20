@@ -346,9 +346,6 @@ class CellEditorPlugin {
 			if (root.state.facet(editorSettingsFacet)?.tabMovesFocus) return false;
 			return moveToAdjacentCell(root, direction, getActiveTable(root.state));
 		};
-		const formattingKeys = settings && !settings.ignoreModifiers
-			? inlineFormattingBindings.map(([key, run]) => ({ key, run: this.rootCommand(run) }))
-			: [];
 		const editingExtensions = settings ? [
 			...(settings.automatchBraces ? [
 				markdownLanguage.data.of({ closeBrackets: { brackets: markdownOpeningBrackets } }),
@@ -356,6 +353,8 @@ class CellEditorPlugin {
 				keymap.of(closeBracketsKeymap),
 			] : []),
 			...(settings.keymap === EditorKeymap.Emacs ? [keymap.of(emacsStyleKeymap)] : []),
+			// After the Emacs keymap so that its bindings (e.g. Ctrl-b) win, as in the root editor.
+			...(settings.ignoreModifiers ? [] : [keymap.of(inlineFormattingBindings.map(([key, run]) => ({ key, run: this.rootCommand(run) })))]),
 		] : [];
 
 		return [
@@ -376,8 +375,6 @@ class CellEditorPlugin {
 			Prec.lowest(EditorView.updateListener.of(update => this.onCellUpdate(update))),
 			cellEditorTheme,
 			...editingExtensions,
-			// After the Emacs keymap so that its bindings (e.g. Ctrl-b) win, as in the root editor.
-			keymap.of(formattingKeys),
 			Prec.high(keymap.of([
 				{ key: 'Tab', run: handleTab(1), shift: handleTab(-1) },
 				{ key: 'Enter', run: nested => isTouchDevice(nested) ? insertNewline(nested) : handleCellEnter(root), shift: insertNewline },
