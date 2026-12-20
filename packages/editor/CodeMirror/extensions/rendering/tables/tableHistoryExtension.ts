@@ -1,7 +1,7 @@
 import { invertedEffects } from '@codemirror/commands';
 import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { ActiveCellSession, cellRangeEffect, changesInCell, closeCellEffect, getActiveCell, isCellScopedEdit, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from './activeCellState';
+import { ActiveCellSession, cellScopedEdit, changesInCell, closeCellEffect, getActiveCell, isCellScopedEdit, openCellEffect, selectionInCell, StructuralEdit, structuralTableEdit } from './activeCellState';
 import { resolveTableSource } from '../../../utils/markdown/tableUtils';
 
 interface CellSnapshot {
@@ -92,10 +92,9 @@ const restoreHistory = EditorState.transactionExtender.of(tr => {
 	const { session, selection } = target;
 	if (session.tableTo > tr.newDoc.length) return null;
 	return {
-		annotations,
+		annotations: structural ? annotations : [annotations, cellScopedEdit.of(true)],
 		effects: [
 			openCellEffect.of(session),
-			cellRangeEffect.of({ from: session.from, to: session.to, tableTo: null }),
 			historySelection.of(selection),
 			EditorView.scrollIntoView(selection.main.head),
 		],

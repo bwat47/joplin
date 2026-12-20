@@ -12,7 +12,7 @@ import { markdownLanguageExtension, markdownOpeningBrackets } from '../../../mar
 import { focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { activeCellField, ActiveCellSession, cellRangeEffect, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
+import { activeCellField, ActiveCellSession, cellRangeEffect, cellScopedEdit, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
 import { cellSyncAnnotation } from './tableSource';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
 import { closeCell, getActiveTable, moveToAdjacentCell } from './tableEditing';
@@ -328,7 +328,7 @@ class CellEditorPlugin {
 			changes,
 			selection: rootSelection(tr.state.selection.main),
 			effects: cellRangeEffect.of({ from: session.from, to: session.from + length, tableTo: null }),
-			annotations: cellSyncAnnotation.of(true),
+			annotations: [cellSyncAnnotation.of(true), cellScopedEdit.of(true)],
 			userEvent: tr.annotation(Transaction.userEvent),
 			scrollIntoView: false,
 		});

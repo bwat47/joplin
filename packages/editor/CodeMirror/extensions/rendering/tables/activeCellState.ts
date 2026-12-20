@@ -45,9 +45,10 @@ export const closeCellEffect = StateEffect.define<null>();
 // Normalization keeps the table start fixed and supplies the new end before any separator.
 type CellRange = TextRange & { tableTo: number | null };
 export const cellRangeEffect = StateEffect.define<CellRange>();
-// For non-structural edits carrying cellRangeEffect, any changes outside the active cell
-// only adjust padding, delimiters, or a trailing table separator.
-export const isCellScopedEdit = (tr: Transaction) => tr.effects.some(effect => effect.is(cellRangeEffect));
+// Marks non-structural edits whose changes outside the active cell only adjust padding,
+// delimiters, or a trailing table separator.
+export const cellScopedEdit = Annotation.define<boolean>();
+export const isCellScopedEdit = (tr: Transaction) => !!tr.annotation(cellScopedEdit);
 // Marks cells opened automatically when the selection lands inside a rendered table.
 export const implicitCellOpen = Annotation.define<boolean>();
 // Marks whole-table replacements, which old ranges are never mapped through. The value can be the cell a
