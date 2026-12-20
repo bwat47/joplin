@@ -1,7 +1,7 @@
 import { Annotation, ChangeSet, EditorState, MapMode, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { CellLocation, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
-import { findTableRange, readActiveTable, readTableSource } from './tableSource';
+import { cellSyncAnnotation, findTableRange, readActiveTable, readTableSource } from './tableSource';
 
 // All positions are absolute offsets into the root document. [from, to] is the editable range:
 // the cell's text, including any edge spaces typed during this session.
@@ -48,8 +48,6 @@ export const cellRangeEffect = StateEffect.define<CellRange>();
 // For non-structural edits carrying cellRangeEffect, any changes outside the active cell
 // only adjust padding, delimiters, or a trailing table separator.
 export const isCellScopedEdit = (tr: Transaction) => tr.effects.some(effect => effect.is(cellRangeEffect));
-// Marks root transactions forwarded from the cell editor, so they are not echoed back.
-export const cellSyncAnnotation = Annotation.define<boolean>();
 // Marks cells opened automatically when the selection lands inside a rendered table.
 export const implicitCellOpen = Annotation.define<boolean>();
 // Marks whole-table replacements, which old ranges are never mapped through. The value can be the cell a

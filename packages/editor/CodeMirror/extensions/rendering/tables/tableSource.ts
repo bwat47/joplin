@@ -1,5 +1,5 @@
 import { syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
-import { EditorState, Text } from '@codemirror/state';
+import { Annotation, EditorState, StateField, Text } from '@codemirror/state';
 import { SyntaxNode } from '@lezer/common';
 import { resolveTableSource, TextRange } from '../../../utils/markdown/tableUtils';
 
@@ -7,6 +7,22 @@ interface TableBounds {
 	tableFrom: number;
 	tableTo: number;
 }
+
+// Marks root transactions forwarded from the cell editor, so they are not echoed back.
+export const cellSyncAnnotation = Annotation.define<boolean>();
+
+// Replacing the line under an IME removes its DOM. CodeMirror doesn't send a final
+// composition transaction, so defer the row until the next edit or the cursor leaves.
+export const composingLineEnd = StateField.define<number | null>({
+	create: () => null,
+	update(previous, tr) {
+		if (tr.isUserEvent('input.type.compose') && !tr.annotation(cellSyncAnnotation)) {
+			return tr.newDoc.lineAt(tr.newSelection.main.head).to;
+		}
+		if (tr.docChanged || previous === null) return null;
+		return tr.newDoc.lineAt(tr.newSelection.main.head).to === previous ? previous : null;
+	},
+});
 
 const isParsedThroughNextLine = (state: EditorState, pos: number) => {
 	const { doc } = state;
@@ -31,9 +47,10 @@ export const getTableRange = (state: EditorState, node: SyntaxNode) => {
 	const delimiter = node.getChild('TableDelimiter');
 	if (!delimiter) return null;
 	const { doc } = state;
+	const deferredRowEnd = state.field(composingLineEnd, false);
 	let to = delimiter.to;
 	for (let row = delimiter.nextSibling; row; row = row.nextSibling) {
-		if (row.name !== 'TableRow' || !row.getChild('TableDelimiter')) break;
+		if (row.name !== 'TableRow' || row.to === deferredRowEnd || !row.getChild('TableDelimiter')) break;
 		to = row.to;
 	}
 

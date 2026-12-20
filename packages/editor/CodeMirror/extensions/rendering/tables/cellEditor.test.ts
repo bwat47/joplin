@@ -59,6 +59,39 @@ describe('cellEditor', () => {
 		expect(tableAddRow(editor)).toBe(false);
 	});
 
+	test('composing a pipe below a table keeps the line in the root editor until ordinary typing resumes', async () => {
+		const doc = `${simpleTable}\n`;
+		const editor = await createEditor(doc);
+		editor.dispatch({ selection: { anchor: doc.length } });
+		editor.dispatch({ ...editor.state.replaceSelection('あ|'), userEvent: 'input.type.compose.start' });
+		expect(cellEditor(editor)).toBeNull();
+		editor.dispatch({ ...editor.state.replaceSelection('い'), userEvent: 'input.type.compose' });
+		expect(editor.state.doc.toString()).toBe(`${doc}あ|い`);
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
+		expect(tableAddRow(editor)).toBe(false);
+
+		type(editor, 'x');
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(3);
+		expect(cellEditor(editor)?.state.doc.toString()).toBe('いx');
+	});
+
+	test('a composed row joins the table when the cursor leaves its line', async () => {
+		const doc = `${simpleTable}\n\nAfter`;
+		const editor = await createEditor(doc);
+		const from = simpleTable.length + 1;
+		editor.dispatch({ selection: { anchor: from } });
+		editor.dispatch({ ...editor.state.replaceSelection('  | あ | い'), userEvent: 'input.type.compose' });
+		editor.dispatch({ selection: { anchor: from + 2 } });
+		// Force a decoration rebuild while the cursor is still on the composing line.
+		const settings = editor.state.facet(editorSettingsFacet)!;
+		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings }) });
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
+
+		editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(3);
+		expect(cellEditor(editor)).toBeNull();
+	});
+
 	test('a leading pipe after indentation still extends the table', async () => {
 		const doc = '  | a | b |\n|---|---|\n';
 		const editor = await createEditor(doc);

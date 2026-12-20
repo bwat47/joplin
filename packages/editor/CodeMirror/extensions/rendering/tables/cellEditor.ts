@@ -12,7 +12,8 @@ import { markdownLanguageExtension, markdownOpeningBrackets } from '../../../mar
 import { focusedSelectionColors } from '../../../theme';
 import decoratorExtension from '../../markdownDecorationExtension';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
-import { activeCellField, ActiveCellSession, cellRangeEffect, cellSyncAnnotation, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
+import { activeCellField, ActiveCellSession, cellRangeEffect, closeCellEffect, getActiveCell, implicitCellOpen, selectionInCell, structuralTableEdit } from './activeCellState';
+import { cellSyncAnnotation } from './tableSource';
 import { minimalTextChange } from '../../../utils/markdown/tableUtils';
 import { closeCell, getActiveTable, moveToAdjacentCell } from './tableEditing';
 import { handleCellEnter, moveCellHorizontally, moveCellVertically } from './cellNavigation';

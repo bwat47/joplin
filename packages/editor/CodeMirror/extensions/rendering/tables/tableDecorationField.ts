@@ -5,10 +5,10 @@ import { syntaxTree } from '@codemirror/language';
 import { editorSettingsFacet } from '../../editorSettingsExtension';
 import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { cellAtPosition, TableSource, TextRange } from '../../../utils/markdown/tableUtils';
-import { cellSyncAnnotation, closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, isCellScopedEdit, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
+import { closeCellEffect, createCellSession, getActiveCell, implicitCellOpen, isCellScopedEdit, openCellEffect, selectionInCell, structuralTableEdit } from './activeCellState';
 import { getRevealedTable } from './tableSearchExtension';
 import { restoresCell } from './tableHistoryExtension';
-import { getTableRange, readActiveTable, readTableSource } from './tableSource';
+import { cellSyncAnnotation, composingLineEnd, getTableRange, readActiveTable, readTableSource } from './tableSource';
 
 type CreateTableWidget = (source: TableSource, state: EditorState, previous: WidgetType | undefined, reuseActiveDOM: boolean)=> WidgetType;
 
@@ -126,7 +126,8 @@ const tableDecorationField = (createWidget: CreateTableWidget) => StateField.def
 		const readOnlyChanged = tr.startState.readOnly !== tr.state.readOnly;
 		const settingsChanged = tr.startState.facet(editorSettingsFacet) !== tr.state.facet(editorSettingsFacet);
 		const revealChanged = getRevealedTable(tr.state) !== getRevealedTable(tr.startState);
-		if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged) return decorations;
+		const compositionChanged = tr.startState.field(composingLineEnd) !== tr.state.field(composingLineEnd);
+		if (!revealChanged && !tr.docChanged && !treeChanged && !readOnlyChanged && !settingsChanged && !compositionChanged) return decorations;
 
 		// An unpadded first cell can start at the widget boundary. Inserting
 		// padding there moves the mapped decoration past the table start.
@@ -137,6 +138,7 @@ const tableDecorationField = (createWidget: CreateTableWidget) => StateField.def
 		return buildDecorations(tr.state, createWidget, decorations.map(tr.changes), activeWidget);
 	},
 	provide: f => [
+		composingLineEnd,
 		EditorView.decorations.from(f),
 		EditorView.atomicRanges.of(view => view.state.field(f)),
 		syncActiveCell(f),
