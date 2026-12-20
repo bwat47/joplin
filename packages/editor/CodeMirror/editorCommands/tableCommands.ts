@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { adjacentCell, cellAtPosition, TableAction } from '../utils/markdown/tableUtils';
 import { tableSourceAt } from '../extensions/rendering/tables/activeCellState';
-import { applyTableCommand, getActiveTable, moveToAdjacentCell } from '../extensions/rendering/tables/tableEditing';
+import { applyTableCommand, getActiveTable, moveToAdjacentCell, openCellOrAppendRow } from '../extensions/rendering/tables/tableEditing';
 
 const getCursorTableContext = (state: EditorState) => {
 	const pos = state.selection.main.head;
@@ -38,9 +38,7 @@ const moveTableCursor = (view: EditorView, direction: 1 | -1) => {
 
 	const target = adjacentCell(cell, source.columnCount, direction);
 	if (!target) return false;
-	if (target.row >= source.rows.length) {
-		return applyTableCommand(view, source, { row: cell.row, column: 0 }, 'insertRowBelow');
-	}
+	if (target.row >= source.rows.length) return openCellOrAppendRow(view, source, target);
 
 	const cellPos = source.rows[target.row].cells[target.column]?.contentFrom;
 	if (cellPos === undefined) return false;
