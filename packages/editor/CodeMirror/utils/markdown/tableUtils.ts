@@ -199,18 +199,6 @@ const isDelimiterRow = (line: string) => {
 	return /^[|\-:\s]+$/.test(trimmed);
 };
 
-// Parse a Markdown table string into a structured Table object.
-// Returns null if the text is not a valid Markdown table.
-//
-// Expected format:
-//   | Header1 | Header2 |
-//   |---------|---------|
-//   | Cell1   | Cell2   |
-export const parseTable = (text: string) => {
-	const source = resolveTableSource(text, 0);
-	return source && tableFromSource(source);
-};
-
 const cellContent = (source: TableSource, cell: CellSourceRange) =>
 	source.text.slice(cell.contentFrom - source.from, cell.contentTo - source.from);
 

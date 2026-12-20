@@ -1,4 +1,4 @@
-import { CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, parseTable, resolveTableSource, serializeTable, TableAction, TextEdit } from './tableUtils';
+import { CellLocation, cellAtPosition, ColumnAlignment, editTable, findPipeEscapes, generateTable, normalizeAfterEdit, resolveTableSource, serializeTable, TableAction, tableFromSource, TextEdit } from './tableUtils';
 
 type EditTableCase = {
 	action: TableAction;
@@ -21,8 +21,10 @@ describe('tableUtils', () => {
 		return text;
 	};
 
+	const parse = (text: string) => tableFromSource(resolveTableSource(text, 0)!);
+
 	it('should pad cells and delimiters according to column alignment', () => {
-		const table = parseTable('| left | center | right | none |\n|:--|:--:|--:|---|\n| a | a | a | a |\n| ab | ab | ab | ab |')!;
+		const table = parse('| left | center | right | none |\n|:--|:--:|--:|---|\n| a | a | a | a |\n| ab | ab | ab | ab |')!;
 		expect(serializeTable(table)).toBe([
 			'| left | center | right | none |',
 			'| :--- | :----: | ----: | ---- |',
@@ -33,7 +35,7 @@ describe('tableUtils', () => {
 
 	it('should expand the header and shorter rows to the widest body row', () => {
 		const text = '| a | b |\n|:--|--:|\n| x |\n| 1 | 2 | 3 | 4 |';
-		const table = parseTable(text)!;
+		const table = parse(text);
 		expect(table.alignments).toEqual([ColumnAlignment.Left, ColumnAlignment.Right, ColumnAlignment.None, ColumnAlignment.None]);
 		expect(serializeTable(table)).toBe([
 			'| a   |   b |     |     |',
@@ -41,16 +43,16 @@ describe('tableUtils', () => {
 			'| x   |     |     |     |',
 			'| 1   |   2 | 3   | 4   |',
 		].join('\n'));
-		expect(parseTable(serializeTable(table))).toEqual(table);
+		expect(parse(serializeTable(table))).toEqual(table);
 	});
 
 	test.each([
-		{ row: 0, column: 0, content: '' },
-		{ row: 0, column: 2, content: ' missing ' },
-		{ row: 1, column: 1, content: '  ' },
-		{ row: 2, column: 0, content: 'test\\' },
-		{ row: 2, column: 1, content: ' right ' },
-	])('edit at ($row, $column) changes only layout around cell content', ({ row, column, content }) => {
+		{ row: 0, column: 0, content: '', expected: '|     |   B |       |\n| :-: | --: | ----- |\n|  x  |     |       |\n|  1  |   2 | extra |' },
+		{ row: 0, column: 2, content: ' missing ', expected: '|  A  |   B |  missing  |\n| :-: | --: | --------- |\n|  x  |     |           |\n|  1  |   2 | extra     |' },
+		{ row: 1, column: 1, content: '  ', expected: '|  A  |   B |       |\n| :-: | --: | ----- |\n|  x  |     |       |\n|  1  |   2 | extra |' },
+		{ row: 2, column: 0, content: 'test\\', expected: '|   A   |   B |       |\n| :---: | --: | ----- |\n|   x   |     |       |\n| test\\ |   2 | extra |' },
+		{ row: 2, column: 1, content: ' right ', expected: '|  A  |       B |       |\n| :-: | ------: | ----- |\n|  x  |         |       |\n|  1  |  right  | extra |' },
+	])('edit at ($row, $column) changes only layout around cell content', ({ row, column, content, expected }) => {
 		const prefix = 'before\n\n';
 		const text = 'A|B\n:-:|--:\nx|\n1|2|extra';
 		const source = resolveTableSource(text, prefix.length)!;
@@ -61,9 +63,7 @@ describe('tableUtils', () => {
 		const { changes, activeFrom, tableTo } = normalizeAfterEdit(source, { row, column, from, to }, content);
 		const edited = applyEdits(prefix + text, [{ from, to, insert: content }]);
 		const result = applyEdits(edited, changes);
-		const expected = parseTable(text)!;
-		[expected.header, ...expected.body][row].cells[column].content = content;
-		expect(result).toBe(prefix + serializeTable(expected));
+		expect(result).toBe(prefix + expected);
 		expect(result.length).toBe(tableTo);
 		expect(result.slice(activeFrom, activeFrom + content.length)).toBe(content);
 		expect(changes.every(change => change.to <= from || change.from >= from + content.length)).toBe(true);
@@ -108,10 +108,8 @@ describe('tableUtils', () => {
 	});
 
 	it('should generate a valid table with the specified dimensions', () => {
-		const table = parseTable(generateTable(2, 3))!;
-		expect(table.header.cells).toHaveLength(3);
-		expect(table.body).toHaveLength(2);
-		expect(parseTable(generateTable(0, 2))!.body).toHaveLength(0);
+		expect(generateTable(2, 3)).toBe('|     |     |     |\n| --- | --- | --- |\n|     |     |     |\n|     |     |     |');
+		expect(generateTable(0, 2)).toBe('|     |     |\n| --- | --- |');
 	});
 
 	test.each([[1.5, 2], [2, 2.5], [0, 0], [-1, 2]])('generateTable should reject %p rows and %p columns', (rows, columns) => {

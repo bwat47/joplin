@@ -1,4 +1,3 @@
-import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { undo } from '@codemirror/commands';
@@ -71,9 +70,9 @@ describe('cellEditor', () => {
 
 	const wideRowSource = '| a | b |\n|---|---|\n| x | y | extra |\n| 1 | 2 |';
 	test.each([
-		{ row: 0, content: '' },
-		{ row: 1, content: 'extra' },
-	])('renders extra columns and normalizes on first edit in row $row', async ({ row, content }) => {
+		{ row: 0, content: '', expected: '| a   | b   | !     |\n| --- | --- | ----- |\n| x   | y   | extra |\n| 1   | 2   |       |' },
+		{ row: 1, content: 'extra', expected: '| a   | b   |        |\n| --- | --- | ------ |\n| x   | y   | extra! |\n| 1   | 2   |        |' },
+	])('renders extra columns and normalizes on first edit in row $row', async ({ row, content, expected }) => {
 		const editor = await createEditor(wideRowSource);
 		expect(editor.state.doc.toString()).toBe(wideRowSource);
 		expect(cellTextElement(editor, 1, 2).textContent).toBe('extra');
@@ -81,10 +80,8 @@ describe('cellEditor', () => {
 		const nested = openCellByClick(editor, row, 2);
 		expect(nested.state.doc.toString()).toBe(content);
 		expect(editor.state.doc.toString()).toBe(wideRowSource);
-		const expected = parseTable(wideRowSource)!;
-		[expected.header, ...expected.body][row].cells[2].content += '!';
 		type(nested, '!');
-		expect(editor.state.doc.toString()).toBe(serializeTable(expected));
+		expect(editor.state.doc.toString()).toBe(expected);
 		expect(cellEditor(editor)).toBe(nested);
 	});
 
@@ -150,11 +147,13 @@ describe('cellEditor', () => {
 	test('maintains alignment through growth, shrinkage and deletion', async () => {
 		const editor = await createEditor('| width | b |\n| :-: | --- |\n| x | y |\n| abc | z |');
 		const nested = openCellByClick(editor, 1, 0);
-		for (const text of ['longer than width', '']) {
+		for (const [text, expected] of [
+			['longer than width', '|       width       | b   |\n| :---------------: | --- |\n| longer than width | y   |\n|        abc        | z   |'],
+			['', '| width | b   |\n| :---: | --- |\n|       | y   |\n|  abc  | z   |'],
+		]) {
 			nested.dispatch({ selection: EditorSelection.range(0, nested.state.doc.length) });
 			type(nested, text);
-			const table = parseTable(`| width | b |\n| :-: | --- |\n| ${text} | y |\n| abc | z |`)!;
-			expect(editor.state.doc.toString()).toBe(serializeTable(table));
+			expect(editor.state.doc.toString()).toBe(expected);
 			expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + text.length);
 			expect(cellEditor(editor)).toBe(nested);
 		}
@@ -163,10 +162,9 @@ describe('cellEditor', () => {
 	test('preserves typed edge spaces', async () => {
 		const editor = await createEditor('| wide header | b |\n| --- | --- |\n| x | y |');
 		const nested = openCellByClick(editor, 1, 0);
-		const initial = editor.state.doc.toString();
 		type(nested, ' ');
 		type(nested, ' ');
-		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(initial)!));
+		expect(editor.state.doc.toString()).toBe('| wide header | b   |\n| ----------- | --- |\n| x           | y   |');
 		expect(nested.state.doc.toString()).toBe('x  ');
 		expect(nested.state.selection.main.head).toBe(3);
 		nested.dispatch({ selection: EditorSelection.cursor(0) });
@@ -181,7 +179,6 @@ describe('cellEditor', () => {
 	test('pressing Shift+Enter splits the last cell without adding a row, and Backspace rejoins it', async () => {
 		const editor = await createEditor('| a | b |\n|---|---:|\n| x | ab |');
 		const nested = openCellByClick(editor, 1, 1);
-		const initial = editor.state.doc.toString();
 		nested.dispatch({ selection: EditorSelection.cursor(1) });
 		pressKey(nested, 'Enter', { shiftKey: true });
 		expect(nested.state.doc.toString()).toBe('a\nb');
@@ -190,7 +187,7 @@ describe('cellEditor', () => {
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + 5);
 		pressKey(nested, 'Backspace');
 		expect(nested.state.doc.toString()).toBe('ab');
-		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(initial)!));
+		expect(editor.state.doc.toString()).toBe('| a   |   b |\n| --- | --: |\n| x   |  ab |');
 		expect(cellEditor(editor)).toBe(nested);
 		pressKey(nested, 'Enter');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
