@@ -97,17 +97,22 @@ export const enterTable = (view: EditorView, tableDecorations: StateField<Decora
 	return openCell(view, table, target, enteringForward ? 0 : undefined);
 };
 
-// A press below a table that ends the note would land on the table's edge and open its last
-// cell, leaving touch devices without arrow keys no way to add a line below it.
-export const exitBelowFinalTable = (view: EditorView, tableDecorations: StateField<DecorationSet>, event: MouseEvent) => {
+// A press above or below a table at the document edge would land on the table and open its
+// first or last cell, leaving touch devices without arrow keys no way to add a line there.
+export const exitAtDocumentEdge = (view: EditorView, tableDecorations: StateField<DecorationSet>, event: MouseEvent) => {
 	if (event.button !== 0 || event.target !== view.contentDOM || view.state.readOnly) return false;
 	const decorations = view.state.field(tableDecorations, false);
-	const end = view.state.doc.length;
-	const match = decorations && findTableDecoration(decorations, end, 'to');
-	if (!match) return false;
-	const container = findTableContainer(view, match.from);
-	if (!container || event.clientY < container.getBoundingClientRect().bottom) return false;
+	if (!decorations) return false;
 
-	event.preventDefault();
-	return exitTable(view, match, 'after');
+	const tryExit = (side: 'before' | 'after') => {
+		const before = side === 'before';
+		const match = findTableDecoration(decorations, before ? 0 : view.state.doc.length, before ? 'from' : 'to');
+		if (!match) return false;
+		const rect = findTableContainer(view, match.from)?.getBoundingClientRect();
+		if (!rect || (before ? event.clientY >= rect.top : event.clientY < rect.bottom)) return false;
+
+		event.preventDefault();
+		return exitTable(view, match, side);
+	};
+	return tryExit('before') || tryExit('after');
 };

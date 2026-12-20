@@ -528,16 +528,25 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.toString()).toBe(simpleTable);
 	});
 
-	const pressBelowTable = async (editor: EditorView, tableBottom: number, clientY: number) => {
-		editor.dom.querySelector<HTMLElement>('.cm-tw')!.getBoundingClientRect = () => ({ bottom: tableBottom }) as DOMRect;
+	const pressOutsideTable = async (editor: EditorView, clientY: number) => {
+		editor.dom.querySelector<HTMLElement>('.cm-tw')!.getBoundingClientRect = () => ({ top: 10, bottom: 100 }) as DOMRect;
 		await clickElement(editor.contentDOM, { clientY });
 	};
+
+	test.each([false, true])('pressing above a table that starts the note adds a line above it (cell open: %s)', async cellOpen => {
+		const editor = await createEditor(simpleTable);
+		if (cellOpen) await openCellByClick(editor, 0, 0);
+		await pressOutsideTable(editor, 5);
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.state.doc.toString()).toBe(`\n${simpleTable}`);
+		expect(editor.state.selection.main.head).toBe(0);
+	});
 
 	test.each([false, true])('pressing below a table that ends the note adds a line below it (cell open: %s)', async cellOpen => {
 		const source = 'A|B\n---|---\nx|y';
 		const editor = await createEditor(source);
 		if (cellOpen) await openCellByClick(editor, 1, 1);
-		await pressBelowTable(editor, 100, 150);
+		await pressOutsideTable(editor, 150);
 		expect(getActiveCell(editor.state)).toBeNull();
 		expect(editor.state.doc.toString()).toBe(`${source}\n`);
 		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
@@ -545,10 +554,11 @@ describe('cellEditor', () => {
 
 	test.each([
 		['on the table', simpleTable, 50],
+		['above a table preceded by a line', `\n${simpleTable}`, 5],
 		['below a table followed by a line', `${simpleTable}\n`, 150],
 	])('pressing %s does not add a line', async (_label, source, clientY) => {
 		const editor = await createEditor(source);
-		await pressBelowTable(editor, 100, clientY);
+		await pressOutsideTable(editor, clientY);
 		expect(editor.state.doc.toString()).toBe(source);
 	});
 

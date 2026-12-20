@@ -12,7 +12,7 @@ import tableDecorationField from './tables/tableDecorationField';
 import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
 import { cellElementAt, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
-import { enterTable, exitBelowFinalTable } from './tables/cellNavigation';
+import { enterTable, exitAtDocumentEdge } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
 
 const cellClass = 'cm-tw-c';
@@ -380,7 +380,7 @@ const renderTables = (context: RenderedContentContext) => {
 		cellEditorPlugin,
 		selectionHighlight,
 		EditorView.domEventHandlers({
-			mousedown: (event, view) => exitBelowFinalTable(view, decorations, event),
+			mousedown: (event, view) => exitAtDocumentEdge(view, decorations, event),
 		}),
 		keymap.of([
 			{ key: 'ArrowLeft', run: view => enterTable(view, decorations, 'left') },
