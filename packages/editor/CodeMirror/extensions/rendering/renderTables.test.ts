@@ -1,5 +1,6 @@
 import { cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick, openContextMenu } from '../../testing/tableTestUtils';
 import { getActiveCell } from './tables/activeCellState';
+import modifierKeyCssExtension from '../modifierKeyCssExtension';
 
 describe('renderTables', () => {
 	afterEach(() => {
@@ -34,18 +35,18 @@ describe('renderTables', () => {
 	});
 
 	test('holding the modifier over a link should show the pointer cursor', async () => {
-		const editor = await createEditor('| [label](https://example.com) | b |\n|---|---|\n| x | y |');
-		const container = editor.dom.querySelector<HTMLElement>('.cm-tw')!;
+		const editor = await createEditor('| [label](https://example.com) | b |\n|---|---|\n| x | y |', { extensions: [modifierKeyCssExtension] });
 		const anchor = cellTextElement(editor, 0, 0).querySelector<HTMLAnchorElement>('a[href]')!;
+		const pressed = () => editor.dom.classList.contains('-ctrl-or-cmd-pressed');
 
 		anchor.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-		expect(container.classList.contains('cm-tw-mod-link')).toBe(false);
+		expect(pressed()).toBe(false);
 
 		anchor.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, ctrlKey: true }));
-		expect(container.classList.contains('cm-tw-mod-link')).toBe(true);
+		expect(pressed()).toBe(true);
 
 		anchor.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-		expect(container.classList.contains('cm-tw-mod-link')).toBe(false);
+		expect(pressed()).toBe(false);
 	});
 
 	test('rendered cell coordinates should respect escaped pipes, padding and the delimiter row', async () => {

@@ -211,19 +211,11 @@ class TableWidget extends WidgetType {
 			this.context.openLink(anchor.getAttribute('href')!);
 		});
 
-		// Mousemove carries the live modifier state, so it can toggle the
-		// pointer cursor without separate keydown/keyup tracking.
-		container.addEventListener('mousemove', (e) => {
-			container.classList.toggle('cm-tw-mod-link', !!findModifiedLink(e));
-		});
-		container.addEventListener('mouseleave', () => {
-			container.classList.remove('cm-tw-mod-link');
-		});
-
 		return container;
 	}
 
-	public ignoreEvent() { return true; }
+	// Mousemove reaches the root so modifierKeyCssExtension can track Ctrl/Cmd over the table.
+	public ignoreEvent(event: Event) { return event.type !== 'mousemove'; }
 }
 
 const tableTheme = EditorView.theme({
@@ -250,7 +242,7 @@ const tableTheme = EditorView.theme({
 	[`& .${cellTextClass} a[href]`]: {
 		textDecoration: 'underline',
 	},
-	[`& .${tableContainerClass}.cm-tw-mod-link .${cellTextClass} a[href]`]: {
+	[`&.-ctrl-or-cmd-pressed .${cellTextClass} a[href]`]: {
 		cursor: 'pointer',
 	},
 
