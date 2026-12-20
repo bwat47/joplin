@@ -148,8 +148,8 @@ export const resolveTableSource = (text: string, offset: number) => {
 };
 
 const clampCellTarget = (table: Table, row: number, column: number) => ({
-	row: Math.max(0, Math.min(row, table.body.length)),
-	column: Math.max(0, Math.min(column, table.header.cells.length - 1)),
+	row: Math.min(row, table.body.length),
+	column: Math.min(column, table.header.cells.length - 1),
 });
 
 // Return null before the first cell. Moving past the last cell targets the start
@@ -242,9 +242,7 @@ const computeColumnWidths = (table: Table) => {
 	for (let col = 0; col < colCount; col++) {
 		widths[col] = Math.max(widths[col], table.header.cells[col].content.length);
 		for (const row of table.body) {
-			if (col < row.cells.length) {
-				widths[col] = Math.max(widths[col], row.cells[col].content.length);
-			}
+			widths[col] = Math.max(widths[col], row.cells[col].content.length);
 		}
 	}
 
@@ -395,16 +393,9 @@ const emptyRow = (colCount: number) => {
 	return { cells: new Array(colCount).fill(null).map(() => ({ content: '' })) };
 };
 
-const assertAfterIndex = (afterIndex: number, max: number) => {
-	if (!Number.isInteger(afterIndex) || afterIndex < -1 || afterIndex > max) {
-		throw new RangeError(`afterIndex must be an integer between -1 and ${max}`);
-	}
-};
-
 // Insert a new empty row after the given index.
 // Use afterIndex = -1 to insert at the beginning of the body.
 const addRow = (table: Table, afterIndex: number) => {
-	assertAfterIndex(afterIndex, table.body.length - 1);
 	const colCount = table.header.cells.length;
 	const newBody = [...table.body];
 	newBody.splice(afterIndex + 1, 0, emptyRow(colCount));
@@ -415,7 +406,6 @@ const addRow = (table: Table, afterIndex: number) => {
 // Insert a new empty column after the given index.
 // Use afterIndex = -1 to insert at the beginning.
 const addColumn = (table: Table, afterIndex: number) => {
-	assertAfterIndex(afterIndex, table.header.cells.length - 1);
 	const insertAt = afterIndex + 1;
 	const emptyCell = () => ({ content: '' });
 
@@ -440,17 +430,16 @@ const addColumn = (table: Table, afterIndex: number) => {
 // Returns null if the table would become invalid (no body rows is fine,
 // but we need at least a header).
 const deleteRow = (table: Table, rowIndex: number) => {
-	if (rowIndex < 0 || rowIndex >= table.body.length) return null;
+	if (rowIndex >= table.body.length) return null;
 
 	const newBody = table.body.filter((_, i) => i !== rowIndex);
 	return { ...table, body: newBody };
 };
 
 // Delete a column at the given index.
-// Returns null if the table would have zero columns.
+// Returns null if the index is out of range.
 const deleteColumn = (table: Table, colIndex: number) => {
 	const colCount = table.header.cells.length;
-	if (colCount <= 1) return null;
 	if (colIndex < 0 || colIndex >= colCount) return null;
 
 	const newHeader: TableRow = {
@@ -470,7 +459,6 @@ const deleteColumn = (table: Table, colIndex: number) => {
 const swapRows = (table: Table, indexA: number, indexB: number) => {
 	if (indexA < 0 || indexA >= table.body.length) return null;
 	if (indexB < 0 || indexB >= table.body.length) return null;
-	if (indexA === indexB) return table;
 
 	const newBody = [...table.body];
 	[newBody[indexA], newBody[indexB]] = [newBody[indexB], newBody[indexA]];
@@ -483,7 +471,6 @@ const swapColumns = (table: Table, indexA: number, indexB: number) => {
 	const colCount = table.header.cells.length;
 	if (indexA < 0 || indexA >= colCount) return null;
 	if (indexB < 0 || indexB >= colCount) return null;
-	if (indexA === indexB) return table;
 
 	const swapInRow = (cells: TableCell[]) => {
 		const newCells = [...cells];
