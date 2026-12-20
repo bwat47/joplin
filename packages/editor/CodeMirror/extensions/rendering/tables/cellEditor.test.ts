@@ -9,7 +9,7 @@ import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import waitFor from '@joplin/lib/testing/waitFor';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, nextFrame, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
@@ -449,43 +449,29 @@ describe('cellEditor', () => {
 		if (nested) expect(nested.hasFocus).toBe(true);
 	});
 
-	test('arrow keys from the root editor enter an adjacent table', async () => {
+	test.each([
+		{ side: 'above', lineNumber: 1, vertical: 'ArrowDown', horizontal: 'ArrowRight', exit: 'ArrowLeft', exitAt: 'to' as const, cell: { row: 0, column: 0 }, head: 0 },
+		{ side: 'below', lineNumber: 5, vertical: 'ArrowUp', horizontal: 'ArrowLeft', exit: 'ArrowRight', exitAt: 'from' as const, cell: { row: 1, column: 1 }, head: 1 },
+	])('arrow keys from the root editor enter a table from $side', async ({ lineNumber, vertical, horizontal, exit, exitAt, cell, head }) => {
 		const editor = await createEditor('before\n| a   | b   |\n| --- | --- |\n| x   | y   |\nafter');
 		focus('cellEditor.test', editor);
-
-		editor.dispatch({ selection: EditorSelection.cursor(2) });
-		pressKey(editor, 'ArrowRight');
+		const line = editor.state.doc.line(lineNumber);
+		editor.dispatch({ selection: EditorSelection.cursor(line.from + 2) });
+		pressKey(editor, horizontal);
 		expect(getActiveCell(editor.state)).toBeNull();
 
-		pressKey(editor, 'ArrowDown');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+		pressKey(editor, vertical);
+		expect(getActiveCell(editor.state)).toMatchObject(cell);
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(head);
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 
-		pressKey(cellEditor(editor)!, 'ArrowLeft');
+		pressKey(cellEditor(editor)!, exit);
 		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.state.selection.main.head).toBe(editor.state.doc.line(1).to);
-		pressKey(editor, 'ArrowRight');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
+		expect(editor.state.selection.main.head).toBe(line[exitAt]);
 
-		const lastLine = editor.state.doc.line(editor.state.doc.lines);
-		pressKey(cellEditor(editor)!, 'Escape');
-		focus('cellEditor.test', editor);
-
-		editor.dispatch({ selection: EditorSelection.cursor(lastLine.from + 2) });
-		pressKey(editor, 'ArrowLeft');
-		expect(getActiveCell(editor.state)).toBeNull();
-
-		pressKey(editor, 'ArrowUp');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
-
-		pressKey(cellEditor(editor)!, 'ArrowRight');
-		expect(getActiveCell(editor.state)).toBeNull();
-		pressKey(editor, 'ArrowLeft');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
+		pressKey(editor, horizontal);
+		expect(getActiveCell(editor.state)).toMatchObject(cell);
+		expect(cellEditor(editor)!.state.selection.main.head).toBe(head);
 	});
 
 	const surrounded = `before\n${simpleTable}\nafter`;
@@ -528,29 +514,35 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(row + 2).text).toBe(line);
 	});
 
-	test('a pending open should take focus from a field that was focused before the click', async () => {
+	test('clicking a cell transfers focus from an external input to the cell editor', async () => {
 		const editor = await createEditor(simpleTable);
 		const input = document.createElement('input');
 		document.body.appendChild(input);
 		focus('cellEditor.test', input);
-		cellElement(editor, 1, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-		expect(cellEditor(editor)!.hasFocus).toBe(true);
+		expect(document.activeElement).toBe(input);
+
+		const nested = openCellByClick(editor, 1, 0);
+		expect(nested!.hasFocus).toBe(true);
 	});
 
-	test('a tap after the table should close the cell and move the cursor there', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n| x | y |\n\nafter');
-		openCellByClick(editor, 1, 0);
-		// A tap focuses the root from a mousedown that CodeMirror ignores, then the browser places the selection.
-		const line = editor.domAtPos(editor.state.doc.length).node;
-		(line.nodeType === Node.TEXT_NODE ? line.parentElement! : line).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+	test('a tap on the root should keep focus there until the browser places the cursor', async () => {
+		const editor = await createEditor(`${simpleTable}\n\nafter`);
+		const nested = openCellByClick(editor, 1, 0)!;
+		expect(nested.hasFocus).toBe(true);
+
+		const blur = jest.fn();
+		editor.contentDOM.addEventListener('blur', blur);
+		// CodeMirror skips mouse selection for the mousedown following a touch.
+		editor.contentDOM.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
+		clickElement(editor.contentDOM);
 		focus('cellEditor.test', editor.contentDOM);
-		document.getSelection()!.collapse(line, 0);
-		document.dispatchEvent(new Event('selectionchange'));
-		await waitFor(() => {
-			expect(getActiveCell(editor.state)).toBeNull();
-			expect(cellEditor(editor)).toBeNull();
-			expect(editor.state.selection.main.head).toBe(editor.state.doc.line(5).from);
-		});
+
+		// Clear JSDOM's default caret at the table start to simulate pending cursor placement.
+		document.getSelection()!.removeAllRanges();
+		await nextFrame();
+		expect(cellEditor(editor)).toBe(nested);
+		expect(blur).not.toHaveBeenCalled();
+		expect(editor.hasFocus).toBe(true);
 	});
 
 	test('a command that focuses the root and then edits it should leave the cursor where the command put it', async () => {
@@ -646,7 +638,7 @@ describe('cellEditor', () => {
 		expect(editor.contentDOM.getAttribute('tabindex')).toBe(initial);
 	});
 
-	test('moving the root selection inside a rendered table activates the matching cell', async () => {
+	test('moving the root selection into and out of a rendered table opens and closes the matching cell', async () => {
 		const source = 'before\n\n| A | B |\n|---|---|\n| apple | pear |\n\nafter';
 		const editor = await createEditor(source);
 
@@ -661,6 +653,13 @@ describe('cellEditor', () => {
 		editor.dispatch({ selection: EditorSelection.cursor(source.indexOf('pear') + 2) });
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)?.state.selection.main.head).toBe(2);
+
+		// A pointer selection after the table closes the cell without moving the cursor.
+		const after = source.indexOf('after');
+		editor.dispatch({ selection: EditorSelection.cursor(after), userEvent: 'select.pointer' });
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(cellEditor(editor)).toBeNull();
+		expect(editor.state.selection.main.head).toBe(after);
 
 		// A collapsed caret on the delimiter row maps to the corresponding header cell.
 		editor.dispatch({ selection: EditorSelection.cursor(source.indexOf('---|---') + 5) });

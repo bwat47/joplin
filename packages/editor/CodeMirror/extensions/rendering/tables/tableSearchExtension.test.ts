@@ -232,14 +232,16 @@ describe('tableSearchExtension', () => {
 		expect(outlinedCells(editor)).toEqual([cellElement(editor, row, col)]);
 	});
 
-	test('adjacent matches that only touch a table boundary do not reveal or outline it', async () => {
+	test.each([
+		{ side: 'before', query: 'Intro\n\n' },
+		{ side: 'after', query: '\n\nOutro' },
+	])('a match immediately $side the table does not reveal or outline it', async ({ query }) => {
 		const editor = await createEditor(boundaryMarkdown);
-		for (const query of ['Intro\n\n', '\n\nOutro']) {
-			searchFor(editor, query);
-			findNext(editor);
-			expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
-			expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
-		}
+		searchFor(editor, query);
+		findNext(editor);
+		expect(selected(editor)).toBe(query);
+		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
+		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
 		closeSearchPanel(editor);
 		expect(outlinedCells(editor)).toEqual([]);
 	});
