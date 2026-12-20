@@ -5,6 +5,7 @@ import modifierKeyCssExtension from '../modifierKeyCssExtension';
 describe('renderTables', () => {
 	afterEach(() => {
 		jest.restoreAllMocks();
+		Reflect.deleteProperty(document, 'caretPositionFromPoint');
 		cleanupEditors();
 	});
 
@@ -18,20 +19,26 @@ describe('renderTables', () => {
 		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
-	test('ctrl/cmd-clicking a rendered cell link should open it', async () => {
+	test.each([
+		['an inline link', '[label](https://example.com)', '', 'https://example.com'],
+		['a reference link', '[label][ref]', '\n\n[ref]: https://example.com', 'https://example.com'],
+		['a heading link', '[label](#target)', '\n\n# Target', null],
+		['a footnote', '[^1]', '\n\n[^1]: Note', null],
+	])('ctrl/cmd-clicking %s in a rendered cell should follow it', async (_name, link, suffix, external) => {
 		const opened: string[] = [];
-		const editor = await createEditor(
-			'| [label](https://example.com) | b |\n|---|---|\n| x | y |',
-			{ context: { openLink: (link) => opened.push(link) } },
-		);
-		const anchor = cellTextElement(editor, 0, 0).querySelector<HTMLAnchorElement>('a[href]');
-		expect(anchor).not.toBeNull();
+		const editor = await createEditor(`| ${link} | b |\n|---|---|\n| x | y |${suffix}`, { context: { openLink: url => opened.push(url) } });
+		const offsetNode = document.createTreeWalker(cellTextElement(editor, 0, 0), NodeFilter.SHOW_TEXT).nextNode();
+		Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode, offset: 1 }) });
 
-		clickElement(anchor!);
-		expect(opened).toEqual([]);
+		clickElement(cellElement(editor, 0, 0), { ctrlKey: true });
+		expect(opened).toEqual(external ? [external] : []);
+		const line = editor.state.doc.lineAt(editor.state.selection.main.head).number;
+		expect(line).toBe(external ? 1 : editor.state.doc.lines);
+		expect(getActiveCell(editor.state)).toBeNull();
 
-		clickElement(anchor!, { ctrlKey: true });
-		expect(opened).toEqual(['https://example.com']);
+		clickElement(cellElement(editor, 0, 0));
+		expect(opened).toHaveLength(external ? 1 : 0);
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
 	});
 
 	test('holding the modifier over a link should show the pointer cursor', async () => {

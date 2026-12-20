@@ -22,6 +22,11 @@ const encodeBreaks = (text: string) => {
 
 export const cellEncodingChanges = (text: string) => [...findPipeEscapes(text), ...encodeBreaks(text)];
 
+export const linkDestination = (source: string) => {
+	const destination = source.replace(/\\\|/g, '|');
+	return destination.startsWith('<') && destination.endsWith('>') ? destination.slice(1, -1) : destination;
+};
+
 // The nested editor keeps real line breaks locally. A tag can be spelled several ways, so
 // map through the actual source instead of assuming a fixed width for every break.
 export const cellText = (state: EditorState, range: TextRange) => {

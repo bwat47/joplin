@@ -654,4 +654,24 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(document.activeElement).toBe(input);
 	});
+
+	test.each([
+		['an inline link', '[label](https://example.com)', '', 'https://example.com'],
+		['a reference link', '[label][ref]', '\n\n[ref]: https://example.com', 'https://example.com'],
+		['a link with an escaped pipe', '[label](https://example.com/a\\|b)', '', 'https://example.com/a|b'],
+		['an angle-bracketed link', '[label](<https://example.com>)', '', 'https://example.com'],
+	])('ctrl/cmd-clicking %s in the cell editor should open it', async (_name, link, suffix, expected) => {
+		const opened: string[] = [];
+		const editor = await createEditor(`| ${link} | b |\n|---|---|\n| x | y |${suffix}`, { context: { openLink: url => opened.push(url) } });
+		const nested = openCellByClick(editor, 0, 0)!;
+		jest.spyOn(nested, 'posAtCoords').mockReturnValue(2);
+
+		clickElement(nested.contentDOM);
+		expect(opened).toEqual([]);
+
+		const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+		nested.contentDOM.dispatchEvent(event);
+		expect(opened).toEqual([expected]);
+		expect(event.defaultPrevented).toBe(true);
+	});
 });

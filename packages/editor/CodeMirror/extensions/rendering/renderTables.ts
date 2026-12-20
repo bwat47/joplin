@@ -11,9 +11,11 @@ import tableSearchExtension from './tables/tableSearchExtension';
 import tableDecorationField from './tables/tableDecorationField';
 import tableContextMenu from './tables/tableContextMenu';
 import { activeCellClass, activeCellCoords, cellEditorPlugin } from './tables/cellEditor';
+import { followLinkAt, isLinkClick, tableContextFacet } from './tables/tableLinks';
 import { cellElementAt, cellTextClass, tableContainerClass, tableContainers, TableWidgetState, tableRangeForContainer, tableSourceForContainer } from './tables/tableDom';
 import { enterTable, exitAtDocumentEdge } from './tables/cellNavigation';
 import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMarkdown';
+import referenceLinkStateField from '../links/referenceLinksStateField';
 
 const cellClass = 'cm-tw-c';
 const headerCellClass = 'cm-tw-h';
@@ -38,7 +40,6 @@ class TableWidget extends WidgetType {
 
 	public constructor(
 		private source: TableSource,
-		private context: RenderedContentContext,
 		private readOnly: boolean,
 		private settings: EditorSettings | null,
 		previous: WidgetType | undefined,
@@ -95,12 +96,6 @@ class TableWidget extends WidgetType {
 
 		const tableEl = doc.createElement('table');
 
-		const findModifiedLink = (e: MouseEvent) => {
-			const settings = view.state.facet(editorSettingsFacet);
-			const modifier = settings?.preferMacShortcuts ? e.metaKey : e.ctrlKey;
-			return modifier ? (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]') ?? null : null;
-		};
-
 		const mkCell = (text: string, r: number, c: number, isHdr: boolean) => {
 			const el = doc.createElement(isHdr ? 'th' : 'td');
 			el.classList.add(cellClass);
@@ -115,14 +110,20 @@ class TableWidget extends WidgetType {
 			renderInlineMarkdown(textDiv, text, view.state);
 			el.appendChild(textDiv);
 
-			if (!this.readOnly) {
-				el.onmousedown = (e) => {
-					if (e.button !== 0 || findModifiedLink(e)) return;
+			el.onmousedown = (e) => {
+				if (e.button !== 0) return;
+				const offset = cellOffsetAtPoint(textDiv, e.clientX, e.clientY);
+				const source = tableSourceForContainer(view, container);
+				const range = source?.rows[r]?.cells[c];
+				if (isLinkClick(view, e) && range && offset !== undefined && followLinkAt(view, range.contentFrom + offset)) {
 					e.preventDefault();
-					const offset = cellOffsetAtPoint(textDiv, e.clientX, e.clientY);
-					const source = tableSourceForContainer(view, container);
-					if (source) openCell(view, source, { row: r, column: c }, offset);
-				};
+					return;
+				}
+				if (this.readOnly) return;
+				e.preventDefault();
+				if (source) openCell(view, source, { row: r, column: c }, offset);
+			};
+			if (!this.readOnly) {
 				el.oncontextmenu = (e) => view.plugin(tableContextMenu)?.open(e, container, { row: r, column: c });
 			}
 
@@ -205,10 +206,6 @@ class TableWidget extends WidgetType {
 				}
 				return;
 			}
-			const anchor = findModifiedLink(e);
-			if (!anchor) return;
-			e.preventDefault();
-			this.context.openLink(anchor.getAttribute('href')!);
 		});
 
 		return container;
@@ -366,7 +363,7 @@ const selectionHighlight = [
 // The root editor owns undo history. Layout changes join the cell edit's transaction so they
 // undo together, and typing keeps the widget DOM and nested editor mounted to avoid breaking IME composition.
 const renderTables = (context: RenderedContentContext) => {
-	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, context, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
+	const decorations = tableDecorationField((source, state, previous, reuseActiveDOM) => new TableWidget(source, state.readOnly, state.facet(editorSettingsFacet), previous, reuseActiveDOM));
 	return [
 		tableTheme,
 		activeCellField,
@@ -376,6 +373,8 @@ const renderTables = (context: RenderedContentContext) => {
 		decorations,
 		tableContextMenu,
 		tableScroll,
+		tableContextFacet.of(context),
+		referenceLinkStateField,
 		cellEditorPlugin,
 		selectionHighlight,
 		EditorView.domEventHandlers({

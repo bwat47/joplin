@@ -21,6 +21,7 @@ import { cellText, cellTextFilter } from './cellText';
 import inlineRenderingExtensions from '../inlineRenderingExtensions';
 import renderInlineMarkdown from './renderInlineMarkdown';
 import { cellElementAt, cellTextClass, findTableContainer, getContainerFrom, tableContainerClass, tableSourceForContainer } from './tableDom';
+import { followLinkAt, isLinkClick } from './tableLinks';
 
 export const activeCellClass = 'cm-tw-active';
 const editorHostClass = 'cm-tw-editor';
@@ -332,6 +333,17 @@ class CellEditorPlugin {
 		});
 	}
 
+	private followLinkAtPoint(nested: EditorView, event: MouseEvent) {
+		const session = getActiveCell(this.view.state);
+		if (!session || !isLinkClick(this.view, event)) return false;
+		const local = nested.posAtCoords(event);
+		if (local === null) return false;
+		const pos = cellText(this.view.state, session).rootSelection(EditorSelection.cursor(local)).main.head;
+		if (!followLinkAt(this.view, pos)) return false;
+		event.preventDefault();
+		return true;
+	}
+
 	private rootCommand(command: Command) {
 		return () => {
 			command(this.view);
@@ -398,9 +410,9 @@ class CellEditorPlugin {
 			keymap.of(standardKeymap),
 			EditorView.domEventHandlers({
 				// The table widget opens cells on mousedown. Clicks inside the editor are its own.
-				mousedown: event => {
+				mousedown: (event, nested) => {
 					event.stopPropagation();
-					return false;
+					return this.followLinkAtPoint(nested, event);
 				},
 				focus: (_event, nestedView) => {
 					this.forwardSelection(nestedView.state.selection.main);
