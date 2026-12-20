@@ -102,7 +102,7 @@ describe('cellEditor', () => {
 		editor.dispatch({ selection: { anchor: doc.length } });
 		type(editor, '  | x | y');
 		expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(2);
-		expect(cellElement(editor, 1, 1).textContent).toBe('y');
+		expect(cellTextElement(editor, 1, 1).textContent).toBe('y');
 	});
 
 	test('opening a cell shows raw Markdown without changing the table', async () => {
@@ -671,14 +671,17 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(row + 2).text).toBe(line);
 	});
 
-	test('a pending open should be cancelled when focus moves elsewhere first', async () => {
+	test('a delayed open should be cancelled when focus moves elsewhere first', async () => {
 		const editor = await createEditor(simpleTable);
 		const input = document.createElement('input');
 		document.body.appendChild(input);
-		cellElement(editor, 1, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-		focus('cellEditor.test', input);
-		await flush();
+		await withTableNotRendered(async () => {
+			await openCellByClick(editor, 1, 0);
+			focus('cellEditor.test', input);
+		});
+		editor.dispatch({ selection: editor.state.selection });
 		expect(getActiveCell(editor.state)).toBeNull();
+		expect(cellEditor(editor)).toBeNull();
 		expect(document.activeElement).toBe(input);
 	});
 

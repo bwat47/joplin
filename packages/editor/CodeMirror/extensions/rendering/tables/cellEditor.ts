@@ -81,14 +81,12 @@ interface MountedCell {
 	editor: EditorView;
 }
 
-interface PendingOpen {
-	focusAtRequest: Element | null;
-	background: boolean;
-}
+type PendingOpen = 'focus' | 'delayed' | 'background';
 
 class CellEditorPlugin {
 	private mounted: MountedCell | null = null;
-	private reconcileScheduled = false;
+	private needsReconcile = false;
+	private reconciling = false;
 	private pendingOpen: PendingOpen | null = null;
 	private pressTimer: number | null = null;
 	private destroyed = false;
@@ -128,10 +126,8 @@ class CellEditorPlugin {
 				this.pendingOpen = null;
 			} else if (session.opening !== getActiveCell(tr.startState)?.opening || tr.annotation(structuralTableEdit)) {
 				const active = this.view.dom.ownerDocument.activeElement;
-				this.pendingOpen = {
-					focusAtRequest: active,
-					background: (history || !!tr.annotation(implicitCellOpen)) && this.hasExternalFocus(active),
-				};
+				const background = (history || !!tr.annotation(implicitCellOpen)) && this.hasExternalFocus(active);
+				this.pendingOpen = background ? 'background' : 'focus';
 			}
 			if (!history) continue;
 			this.restoreRootFocus = !after && this.view.dom.contains(this.view.dom.ownerDocument.activeElement);
@@ -141,7 +137,22 @@ class CellEditorPlugin {
 		const echo = update.transactions.length > 0 && update.transactions.every(tr => tr.annotation(cellSyncAnnotation));
 		const sameCell = before && after && before.opening === after.opening && !this.pendingOpen;
 		if (echo && sameCell && this.mounted) return;
-		this.scheduleReconcile();
+		this.needsReconcile = true;
+	}
+
+	// Runs from EditorView.updateListener after docView.update and docViewUpdate, when widget DOM
+	// is ready and view.dispatch is allowed again.
+	public afterUpdate() {
+		if (!this.needsReconcile || this.reconciling || this.destroyed) return;
+		this.reconciling = true;
+		try {
+			while (this.needsReconcile && !this.destroyed) {
+				this.needsReconcile = false;
+				this.reconcile();
+			}
+		} finally {
+			this.reconciling = false;
+		}
 	}
 
 	public destroy() {
@@ -170,34 +181,24 @@ class CellEditorPlugin {
 	public onRootFocus() {
 		if (this.pressTimer !== null) return;
 		queueMicrotask(() => {
+			if (this.destroyed) return;
 			const session = getActiveCell(this.view.state);
 			if (!session || this.pendingOpen) return;
 			if (this.view.dom.ownerDocument.activeElement !== this.view.contentDOM) return;
 			const mounted = this.mountedCellFor(session);
 			if (!mounted) return;
-			// A command may have edited the root right after focusing it. Focusing the cell forwards its
-			// selection, so it must not be stale.
-			this.mirrorFromRoot(mounted, session);
 			focus('cellEditor', mounted.editor);
 		});
 	}
 
 	private isWaitingForWidget() {
-		return !!this.pendingOpen && !this.reconcileScheduled && !this.mounted;
-	}
-
-	// CodeMirror updates the DOM after plugins, so mounting waits for a microtask.
-	private scheduleReconcile() {
-		if (this.reconcileScheduled) return;
-		this.reconcileScheduled = true;
-		queueMicrotask(() => {
-			this.reconcileScheduled = false;
-			if (!this.destroyed) this.reconcile();
-		});
+		return !!this.pendingOpen && !this.mounted;
 	}
 
 	private reconcile() {
 		this.restoreHistorySelection();
+		// Clears the flag set by our own selection dispatch above, which needs no second pass.
+		this.needsReconcile = false;
 		const session = getActiveCell(this.view.state);
 		if (!session) {
 			const doc = this.view.dom.ownerDocument;
@@ -205,10 +206,16 @@ class CellEditorPlugin {
 				focus('cellEditor', this.view);
 			}
 			this.unmount();
+		} else if (this.pendingOpen === 'delayed' && this.hasExternalFocus(this.view.dom.ownerDocument.activeElement)) {
+			// The user moved focus elsewhere while waiting for the widget to render. Do not steal it back.
+			this.pendingOpen = null;
+			this.view.dispatch({ effects: closeCellEffect.of(null) });
 		} else {
 			const mounted = this.ensureMounted(session);
 			if (mounted && this.pendingOpen) {
 				this.completeOpen(mounted, this.pendingOpen);
+			} else if (!mounted && this.pendingOpen === 'focus') {
+				this.pendingOpen = 'delayed';
 			}
 		}
 		this.restoreRootFocus = false;
@@ -297,15 +304,7 @@ class CellEditorPlugin {
 
 	private completeOpen(mounted: MountedCell, request: PendingOpen) {
 		this.pendingOpen = null;
-		if (request.background) return;
-
-		const active = this.view.dom.ownerDocument.activeElement;
-		// The user moved focus elsewhere (for example by tapping another field) while the open
-		// was pending. Do not steal it back.
-		if (active !== request.focusAtRequest && this.hasExternalFocus(active)) {
-			this.view.dispatch({ effects: closeCellEffect.of(null) });
-			return;
-		}
+		if (request === 'background') return;
 
 		focus('cellEditor', mounted.editor);
 		mounted.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -452,7 +451,12 @@ const rootTabIndex = Prec.high(
 const delayedOpenCancelKeys = new Set(['Tab', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 export const cellEditorPlugin = ViewPlugin.fromClass(CellEditorPlugin, {
-	provide: () => [rootTheme, rootTabIndex],
+	provide: plugin => [
+		rootTheme,
+		rootTabIndex,
+		// Lowest precedence: dispatching from here before other listeners would deliver this update to them after the nested one.
+		Prec.lowest(EditorView.updateListener.of(update => update.view.plugin(plugin)?.afterUpdate())),
+	],
 	eventHandlers: {
 		mousedown() {
 			this.onPress();
