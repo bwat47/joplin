@@ -61,10 +61,6 @@ export const createEditor = async (
 	return trackEditor(editor);
 };
 
-export const flush = async () => {
-	for (let i = 0; i < 3; i++) await Promise.resolve();
-};
-
 export const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
 export const cellElement = (editor: EditorView, row: number, column: number) => {
@@ -80,9 +76,8 @@ export const cellEditor = (editor: EditorView) => {
 	return dom ? EditorView.findFromDOM(dom)! : null;
 };
 
-export const clickElement = async (element: Element, init: MouseEventInit = {}) => {
+export const clickElement = (element: Element, init: MouseEventInit = {}) => {
 	element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, ...init }));
-	await flush();
 };
 
 export const openContextMenu = (editor: EditorView, row: number, column: number) => {
@@ -90,14 +85,14 @@ export const openContextMenu = (editor: EditorView, row: number, column: number)
 	return editor.dom.querySelector<HTMLElement>('.cm-tw-ctx');
 };
 
-export const clickContextMenuItem = async (editor: EditorView, row: number, column: number, label: string) => {
+export const clickContextMenuItem = (editor: EditorView, row: number, column: number, label: string) => {
 	const menu = openContextMenu(editor, row, column)!;
 	const item = [...menu.querySelectorAll('.cm-tw-ctx-item')].find(el => el.textContent?.includes(label))!;
-	await clickElement(item);
+	clickElement(item);
 };
 
-export const openCellByClick = async (editor: EditorView, row: number, column: number) => {
-	await clickElement(cellElement(editor, row, column));
+export const openCellByClick = (editor: EditorView, row: number, column: number) => {
+	clickElement(cellElement(editor, row, column));
 	return cellEditor(editor);
 };
 
@@ -105,16 +100,14 @@ export const type = (nested: EditorView, text: string) => {
 	nested.dispatch({ ...nested.state.replaceSelection(text), userEvent: 'input.type' });
 };
 
-export const pressKey = async (nested: EditorView, key: string, init: KeyboardEventInit = {}) => {
+export const pressKey = (nested: EditorView, key: string, init: KeyboardEventInit = {}) => {
 	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
 	nested.contentDOM.dispatchEvent(event);
-	await flush();
 	return event;
 };
 
-export const rootCommand = async (editor: EditorView, command: Command) => {
+export const rootCommand = (editor: EditorView, command: Command) => {
 	command(editor);
-	await flush();
 };
 
 export const createTableState = (doc: string, extensions: Extension[] = []) => EditorState.create({

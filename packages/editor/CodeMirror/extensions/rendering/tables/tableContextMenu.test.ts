@@ -21,67 +21,67 @@ describe('tableContextMenu', () => {
 
 	test('structural edits open the affected cell and deleting the last column removes the table', async () => {
 		const editor = await createEditor(simpleTable);
-		await clickContextMenuItem(editor, 1, 1, 'Insert row below');
+		clickContextMenuItem(editor, 1, 1, 'Insert row below');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
 
-		await clickContextMenuItem(editor, 2, 1, 'Delete row');
+		clickContextMenuItem(editor, 2, 1, 'Delete row');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 
-		await clickContextMenuItem(editor, 1, 1, 'Move column left');
+		clickContextMenuItem(editor, 1, 1, 'Move column left');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 
 		closeCell(editor);
-		await clickContextMenuItem(editor, 1, 1, 'Delete column');
+		clickContextMenuItem(editor, 1, 1, 'Delete column');
 		expect(getActiveCell(editor.state)).toBeNull();
 
-		await clickContextMenuItem(editor, 1, 0, 'Delete column');
+		clickContextMenuItem(editor, 1, 0, 'Delete column');
 		expect(editor.state.doc.toString()).toBe('');
 	});
 
 	test('keyboard navigation should select, highlight, and activate items without moving the cell caret', async () => {
 		const editor = await createEditor(simpleTable);
-		const nested = (await openCellByClick(editor, 1, 0))!;
+		const nested = openCellByClick(editor, 1, 0)!;
 		nested.dispatch({ selection: { anchor: 1 } });
 
 		const menu = openContextMenu(editor, 1, 0)!;
 		expect(menu).not.toBeNull();
 		const items = [...menu.querySelectorAll<HTMLElement>('.cm-tw-ctx-item')];
 
-		await pressKey(nested, 'ArrowDown');
+		pressKey(nested, 'ArrowDown');
 		expect(items[0].classList.contains('cm-tw-ctx-active')).toBe(true);
 		expect(nested.state.selection.main.head).toBe(1);
 
-		await pressKey(nested, 'ArrowLeft');
+		pressKey(nested, 'ArrowLeft');
 		expect(items[0].classList.contains('cm-tw-ctx-active')).toBe(true);
 		expect(nested.state.selection.main.head).toBe(1);
 
 		// Wraps to last item ("Delete column"), highlighting column 0.
-		await pressKey(nested, 'ArrowUp');
+		pressKey(nested, 'ArrowUp');
 		expect(items[items.length - 1].classList.contains('cm-tw-ctx-active')).toBe(true);
 		expect(cellElement(editor, 0, 0).classList.contains('cm-tw-hl')).toBe(true);
 		expect(cellElement(editor, 1, 0).classList.contains('cm-tw-hl')).toBe(true);
 
 		const before = editor.state.doc.toString();
-		await pressKey(nested, 'Escape');
+		pressKey(nested, 'Escape');
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 		expect(editor.dom.querySelector('.cm-tw-hl')).toBeNull();
 		expect(editor.state.doc.toString()).toBe(before);
 
 		openContextMenu(editor, 1, 0);
-		await pressKey(nested, 'ArrowDown');
-		await pressKey(nested, 'Enter');
+		pressKey(nested, 'ArrowDown');
+		pressKey(nested, 'Enter');
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 		expect(editor.state.doc.lines).toBe(4);
 	});
 
 	test('should close on clicking inside the active cell, document edits, and window blur', async () => {
 		const editor = await createEditor(simpleTable);
-		const nested = (await openCellByClick(editor, 1, 0))!;
+		const nested = openCellByClick(editor, 1, 0)!;
 
 		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
-		await clickElement(nested.contentDOM);
+		clickElement(nested.contentDOM);
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 
 		expect(openContextMenu(editor, 1, 0)).not.toBeNull();

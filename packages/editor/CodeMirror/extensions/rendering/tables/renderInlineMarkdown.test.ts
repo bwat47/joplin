@@ -157,7 +157,7 @@ describe('renderInlineMarkdown', () => {
 		const editor = await createEditor(`| A | B |\n|---|---|\n| x | ${text} |`);
 		const offsetNode = cellElement(editor, 1, 1).querySelector(selector)!.lastChild!;
 		Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode, offset }) });
-		const nested = await openCellByClick(editor, 1, 1);
+		const nested = openCellByClick(editor, 1, 1);
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + source.indexOf('^'));
 		expect(nested.state.selection.main.head).toBe(source.replace('<BR />', '\n').indexOf('^'));
 		type(nested, 'x');
@@ -171,10 +171,10 @@ describe('renderInlineMarkdown', () => {
 		const label = () => cellTextElement(editor, 1, 0).querySelector('.tok-link:not(.tok-meta)')!;
 		const offsetNode = label().firstChild;
 		Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode, offset: 2 }) });
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		expect(nested.state.selection.main.head).toBe('**bold** [ca'.length);
 		type(nested, 'r');
-		await pressKey(nested, 'Escape');
+		pressKey(nested, 'Escape');
 		expect(label().textContent).toBe('cart');
 	});
 
@@ -183,17 +183,17 @@ describe('renderInlineMarkdown', () => {
 		const range = document.createRange();
 		range.setStart(cellTextElement(editor, 1, 0), 2);
 		Object.assign(document, { caretRangeFromPoint: () => range });
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		expect(nested.state.selection.main.head).toBe('**one**\n'.length);
 		range.setStart(cellTextElement(editor, 0, 0).firstChild!, 0);
-		const other = await openCellByClick(editor, 1, 1);
+		const other = openCellByClick(editor, 1, 1);
 		expect(other.state.selection.main.head).toBe('other'.length);
 	});
 
 	test('previews inline Markdown and reveals the formatting at the cursor', async () => {
 		const text = '**bold** and [link](url) end';
 		const editor = await createEditor(`| a | b |\n|---|---|\n| ${text} | y |`);
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		expect(visibleEditorText(nested)).toBe('bold and link end');
 		nested.dispatch({ selection: EditorSelection.cursor(3) });
 		expect(visibleEditorText(nested)).toBe('**bold** and link end');
@@ -213,7 +213,7 @@ describe('renderInlineMarkdown', () => {
 		expect(cell.querySelector('code.cm-inlineCode')?.textContent).toBe('code');
 		expect(getComputedStyle(cell.querySelector('a')!).textDecoration).toBe('underline');
 
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		expect(visibleEditorText(nested)).toBe(preview ? 'strike mark insert code link end' : text);
 		expect(nested.contentDOM.querySelector('.cm-strike')).not.toBeNull();
 		expect(nested.contentDOM.querySelector('.cm-highlighted')).not.toBeNull();
@@ -232,11 +232,11 @@ describe('renderInlineMarkdown', () => {
 		};
 
 		checkFormatting(staticCell());
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		checkFormatting(nested.contentDOM);
 		expect(visibleEditorText(nested)).toBe('x2 old end');
 		type(nested, '!');
-		await pressKey(nested, 'Escape');
+		pressKey(nested, 'Escape');
 		checkFormatting(staticCell());
 		expect(staticCell().textContent).toBe('x2 old end!');
 	});
@@ -249,16 +249,16 @@ describe('renderInlineMarkdown', () => {
 		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings, markdownMarkEnabled: false }) });
 		expect(cell().textContent).toBe('==mark==');
 
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		type(nested, ' ++new++');
-		await openCellByClick(editor, 1, 1);
+		openCellByClick(editor, 1, 1);
 		expect(cell().textContent).toBe('==mark== new');
 		expect(cell().querySelector('ins')?.textContent).toBe('new');
 	});
 
 	test('keeps block markers literal while previewing inline formatting', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| # **title**<br>> quote<br>- [ ] item | y |');
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		expect(visibleEditorText(nested)).toBe('# title> quote- [ ] item');
 	});
 });

@@ -13,7 +13,7 @@ describe('renderTables', () => {
 
 		expect(openContextMenu(editor, 0, 0)).toBeNull();
 
-		await clickElement(cellElement(editor, 1, 0));
+		clickElement(cellElement(editor, 1, 0));
 		expect(getActiveCell(editor.state)).toBeNull();
 	});
 
@@ -26,10 +26,10 @@ describe('renderTables', () => {
 		const anchor = cellTextElement(editor, 0, 0).querySelector<HTMLAnchorElement>('a[href]');
 		expect(anchor).not.toBeNull();
 
-		await clickElement(anchor!);
+		clickElement(anchor!);
 		expect(opened).toEqual([]);
 
-		await clickElement(anchor!, { ctrlKey: true });
+		clickElement(anchor!, { ctrlKey: true });
 		expect(opened).toEqual(['https://example.com']);
 	});
 
@@ -65,7 +65,7 @@ describe('renderTables', () => {
 
 	test('root coordinates inside the open cell should come from the cell editor', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| xyz | y |');
-		const nested = await openCellByClick(editor, 1, 0);
+		const nested = openCellByClick(editor, 1, 0);
 		const caret = { left: 10, right: 10, top: 200, bottom: 220 };
 		jest.spyOn(nested, 'coordsAtPos').mockImplementation(pos => pos === 3 ? caret : null);
 		expect(editor.coordsAtPos(editor.state.selection.main.head)).toEqual(caret);

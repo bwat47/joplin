@@ -1,5 +1,5 @@
 import { redo, undo } from '@codemirror/commands';
-import { cellEditor, cleanupEditors, createEditor, flush, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cleanupEditors, createEditor, nextFrame, openCellByClick, simpleTable, type } from '../../../testing/tableTestUtils';
 import { applyStructuralEdit } from './tableEditing';
 
 describe('tableDom', () => {
@@ -24,7 +24,6 @@ describe('tableDom', () => {
 			expect(tables()[0].querySelectorAll('tr')).toHaveLength(rows);
 			expect(tables()[0].scrollLeft).toBe(offset);
 			expect(tables()[1].scrollLeft).toBe(75);
-			await flush();
 		}
 	});
 
@@ -65,7 +64,7 @@ describe('tableDom', () => {
 			Object.defineProperty(table, 'offsetHeight', { value: 0, configurable: true });
 		}
 
-		await openCellByClick(editor, 1, 0);
+		openCellByClick(editor, 1, 0);
 		expect(editor.state.doc.toString()).toBe(simpleTable);
 		for (const text of ['a', 'longer']) {
 			type(cellEditor(editor)!, text);
