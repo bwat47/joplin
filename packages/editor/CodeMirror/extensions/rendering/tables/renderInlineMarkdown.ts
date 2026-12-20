@@ -198,7 +198,7 @@ const renderInlineMarkdown = (parent: HTMLElement, text: string, state: EditorSt
 			appendText(target, pos, child.from);
 			const pair = inlineHtml(child, source);
 			const limit = openContentEnds.length ? openContentEnds[openContentEnds.length - 1] : to;
-			if (pair && child.from === pair.from && pair.from >= from && pair.to <= limit) {
+			if (pair && child.from === pair.from && pair.to <= limit) {
 				const element = doc.createElement(pair.tagName);
 				if (pair.color) element.style.color = pair.color;
 				sourceRanges.set(element, { from: pair.from, to: pair.to });
