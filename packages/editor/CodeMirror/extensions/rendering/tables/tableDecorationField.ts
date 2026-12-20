@@ -107,15 +107,16 @@ const canReuseActiveDOM = (tr: Transaction) => {
 	const after = getActiveCell(tr.state);
 	if (!before || !after || tr.annotation(structuralTableEdit)) return false;
 	if (before.opening !== after.opening && tr.changes.mapPos(before.tableFrom, 1) !== after.tableFrom) return false;
+	// Padding and delimiter changes leave the rendered cells intact, including on undo.
+	if (before.opening === after.opening && isCellScopedEdit(tr)) return true;
+
 	let safe = true;
 	tr.changes.iterChangedRanges((fromA, toA) => {
 		const inCell = fromA >= before.from && toA <= before.to;
 		const outsideTable = toA < before.tableFrom || fromA > before.tableTo;
 		if (!inCell && !outsideTable) safe = false;
 	});
-	// Padding and delimiter changes leave the rendered cells intact, including on undo.
-	const aligned = before.opening === after.opening && isCellScopedEdit(tr);
-	return safe || aligned;
+	return safe;
 };
 
 const tableDecorationField = (createWidget: CreateTableWidget) => StateField.define<DecorationSet>({
