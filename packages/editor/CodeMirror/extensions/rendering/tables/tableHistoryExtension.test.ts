@@ -4,7 +4,7 @@ import { historyKeymap, redo, undo } from '@codemirror/commands';
 import { getActiveCell } from './activeCellState';
 import { tableAddRow, tableDeleteColumn, tableDeleteRow } from '../../../editorCommands/tableCommands';
 import { focus } from '@joplin/lib/utils/focusHandler';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, nextFrame, openCellByClick, pressKey, rootCommand, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, nextFrame, openCellByClick, pressKey, type } from '../../../testing/tableTestUtils';
 
 describe('tableHistoryExtension', () => {
 	afterEach(cleanupEditors);
@@ -17,11 +17,11 @@ describe('tableHistoryExtension', () => {
 		type(nested, '12345');
 		const formatted = 'before\n\n| A   | B      |\n| --- | ------ |\n| x   | y12345 |\n\nafter';
 		expect(editor.state.doc.toString()).toBe(formatted);
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
-		rootCommand(editor, redo);
+		redo(editor);
 		expect(editor.state.doc.toString()).toBe(formatted);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y12345');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
@@ -40,9 +40,9 @@ describe('tableHistoryExtension', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
 		expect(editor.state.doc.line(1).text).toBe('| a   |     | b   |');
 
-		rootCommand(editor, undo);
-		rootCommand(editor, undo);
-		rootCommand(editor, undo);
+		undo(editor);
+		undo(editor);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
@@ -56,12 +56,12 @@ describe('tableHistoryExtension', () => {
 		pressKey(nested, key);
 		expect(rendered()).toBe('abcd');
 
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.line(3).text).toBe('| abc | y   |');
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('abc');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
-		rootCommand(editor, redo);
+		redo(editor);
 		expect(editor.state.doc.line(3).text).toBe('| abcd | y   |');
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('abcd');
 		pressKey(cellEditor(editor)!, 'Escape');
@@ -77,7 +77,7 @@ describe('tableHistoryExtension', () => {
 		const nested = openCellByClick(editor, 1, 1);
 		nested.dispatch({ selection: EditorSelection.range(2, 1) });
 		const original = editor.state.selection;
-		rootCommand(editor, command);
+		command(editor);
 		const edited = editor.state.doc.toString();
 		const inserted = editor.state.selection;
 		expect(edited).not.toBe(source);
@@ -111,9 +111,9 @@ describe('tableHistoryExtension', () => {
 		const edited = editor.state.doc.toString();
 		expect(edited).toBe('| a   | b   |\n| --- | --- |\n| z   | w   |\n\n# after');
 		expect(getActiveCell(editor.state)).toBeNull();
-		rootCommand(editor, undo);
+		undo(editor);
 		scrolled.length = 0;
-		rootCommand(editor, redo);
+		redo(editor);
 		await nextFrame();
 		expect(editor.state.doc.toString()).toBe(edited);
 		expect(scrolled[scrolled.length - 1]).toBe(edited.indexOf('w'));
@@ -122,10 +122,10 @@ describe('tableHistoryExtension', () => {
 	test('undo deletion of a whole table returns to its header and redo focuses the root', async () => {
 		const editor = await createEditor('| a   | b   |\n| --- | --- |');
 		openCellByClick(editor, 0, 1);
-		rootCommand(editor, tableDeleteRow);
+		tableDeleteRow(editor);
 		expect(editor.state.doc.length).toBe(0);
 		expect(editor.hasFocus).toBe(true);
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		pressKey(cellEditor(editor)!, 'y', { ctrlKey: true });
@@ -161,10 +161,10 @@ describe('tableHistoryExtension', () => {
 		clickContextMenuItem(editor, 1, 1, 'Move row down');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
 		openCellByClick(editor, 0, 0);
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
-		rootCommand(editor, redo);
+		redo(editor);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 	});
@@ -172,10 +172,10 @@ describe('tableHistoryExtension', () => {
 	test('history restores the edited cell without stealing focus from another field', async () => {
 		const editor = await createEditor('| a   | b   |\n| --- | --- |\n| x   | y   |');
 		openCellByClick(editor, 1, 1);
-		rootCommand(editor, tableAddRow);
+		tableAddRow(editor);
 		const input = document.body.appendChild(document.createElement('input'));
 		focus('tableHistoryExtension.test', input);
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(document.activeElement).toBe(input);
 	});

@@ -9,7 +9,7 @@ import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
 import waitFor from '@joplin/lib/testing/waitFor';
-import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick, pressKey, rootCommand, simpleTable, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement, createEditor, openCellByClick, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
@@ -22,7 +22,7 @@ describe('cellEditor', () => {
 			expect(editor.state.doc.toString()).toBe(`Intro\n\n${simpleTable}\n${following}`);
 			type(nested, 'longer');
 			expect(getActiveCell(editor.state)?.tableTo).toBe(editor.state.doc.line(5).to);
-			rootCommand(editor, tableAddRow);
+			tableAddRow(editor);
 			expect(editor.dom.querySelectorAll('.cm-tw tr')).toHaveLength(3);
 			type(cellEditor(editor)!, 'z');
 			expect(editor.state.doc.line(6).text).toBe('| z       |     |');
@@ -100,7 +100,7 @@ describe('cellEditor', () => {
 		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.hasFocus).toBe(true);
 		expect(blur).not.toHaveBeenCalled();
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(nested.state.doc.length).toBe(0);
 		type(nested, '2');
@@ -120,7 +120,7 @@ describe('cellEditor', () => {
 		type(second, '!');
 		expect(editor.state.doc.toString()).toBe('| a   | b   |\n| --- | --- |\n| x   | y!  |');
 		expect(editor.state.selection.main.head).toBe(editor.state.doc.toString().indexOf('!') + 1);
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(padded);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 	});
@@ -214,7 +214,7 @@ describe('cellEditor', () => {
 		nested.dispatch({ selection: EditorSelection.range(5, 2) });
 		const from = getActiveCell(editor.state)!.from;
 		expect(editor.state.selection.main).toMatchObject({ anchor: from + 14, head: from + 6 });
-		rootCommand(editor, toggleBolded);
+		toggleBolded(editor);
 		expect(nested.state.doc.toString()).toBe('x\n**y\nz**');
 		expect(editor.state.doc.line(3).text).toContain('x<BR/>**y<br />z**');
 	});

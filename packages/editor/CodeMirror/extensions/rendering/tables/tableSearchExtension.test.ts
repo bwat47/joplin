@@ -11,7 +11,7 @@ import renderTables from '../renderTables';
 import editorSettingsExtension from '../../editorSettingsExtension';
 import searchExtension from '../../searchExtension';
 import createEditorSettings from '../../../../testing/createEditorSettings';
-import { cellEditor, cellElement, cleanupEditors, clickElement, createEditor, nextFrame, pressKey, rootCommand, trackEditor, type } from '../../../testing/tableTestUtils';
+import { cellEditor, cellElement, cleanupEditors, clickElement, createEditor, nextFrame, pressKey, trackEditor, type } from '../../../testing/tableTestUtils';
 import { TextRange } from '../../../utils/markdown/tableUtils';
 import waitFor from '@joplin/lib/testing/waitFor';
 
@@ -65,22 +65,22 @@ describe('tableSearchExtension', () => {
 		searchFor(editor, 'apple');
 		const input = editor.dom.querySelector<HTMLInputElement>('.cm-search input')!;
 		focus('tableSearchExtension.test', input);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(cellEditor(editor)).toBeNull();
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		const lines = [...editor.dom.querySelectorAll('.cm-tw-source')];
 		expect(lines.map(line => line.textContent).join('\n')).toBe(markdown);
 		expect(editor.dom.querySelectorAll('.cm-searchMatch')).toHaveLength(3);
 		expect(document.activeElement).toBe(input);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.state.selection.main.from).toBe(markdown.indexOf('<br>') + 4);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.state.selection.main.from).toBe(markdown.lastIndexOf('apple'));
 		expect(document.activeElement).toBe(input);
 		expect(editor.state.doc.toString()).toBe(markdown);
 		expect(undoDepth(editor.state)).toBe(0);
 
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
 		const nested = cellEditor(editor)!;
 		expect(cellElement(editor, 1, 1).contains(nested.dom)).toBe(true);
@@ -89,17 +89,17 @@ describe('tableSearchExtension', () => {
 		expect(selected(editor)).toBe('apple');
 		type(nested, 'pear');
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('pear');
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(markdown);
 	});
 
 	test('finding another match in the same cell keeps its editor open', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| apple apple | pear |');
 		searchFor(editor, 'apple');
-		rootCommand(editor, closeSearchPanel);
-		rootCommand(editor, findNext);
+		closeSearchPanel(editor);
+		findNext(editor);
 		const nested = cellEditor(editor)!;
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.state.selection.main.from).toBe(6);
 		expect(selected(nested)).toBe('apple');
@@ -108,9 +108,9 @@ describe('tableSearchExtension', () => {
 	test('closed-panel shortcuts search the whole document from inside the nested editor', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| apple | apple |\n\napple');
 		searchFor(editor, 'apple');
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		focus('tableSearchExtension.test', editor);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		const first = cellEditor(editor)!;
 		expect(first.hasFocus).toBe(true);
 		expect(selected(first)).toBe('apple');
@@ -125,7 +125,7 @@ describe('tableSearchExtension', () => {
 		expect(editor.hasFocus).toBe(true);
 		expect(selected(editor)).toBe('apple');
 		expect(searchPanelOpen(editor.state)).toBe(false);
-		rootCommand(editor, findPrevious);
+		findPrevious(editor);
 		pressKey(cellEditor(editor)!, 'f', { ctrlKey: true });
 		expect(searchPanelOpen(editor.state)).toBe(true);
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
@@ -143,9 +143,9 @@ describe('tableSearchExtension', () => {
 	])('first edit of a search match at an unpadded table edge in $source with "$replacement" preserves boundaries and focus', async ({ source, replacement, expected }) => {
 		const editor = await createEditor(source);
 		searchFor(editor, 'apple');
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		focus('tableSearchExtension.test', editor);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		const nested = cellEditor(editor)!;
 		const blur = jest.fn();
 		nested.contentDOM.addEventListener('blur', blur);
@@ -157,10 +157,10 @@ describe('tableSearchExtension', () => {
 		expect(nested.state.doc.toString()).toBe(replacement);
 		expect(nested.hasFocus).toBe(true);
 		expect(blur).not.toHaveBeenCalled();
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(source);
 		expect(selected(cellEditor(editor)!)).toBe('apple');
-		rootCommand(editor, redo);
+		redo(editor);
 		expect(editor.state.doc.toString()).toBe(expected);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe(replacement);
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
@@ -171,16 +171,16 @@ describe('tableSearchExtension', () => {
 		const editor = await createEditor(markdown, { extensions: [EditorView.lineWrapping] });
 		searchFor(editor, 'apple');
 		expect(editor.dom.querySelectorAll('.cm-tw')).toHaveLength(2);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelectorAll('.cm-tw')).toHaveLength(1);
 		expect(editor.dom.querySelector('.cm-tw-source')?.textContent).toBe('| A | B |');
 		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
 		expect(editor.dom.querySelector('.cm-line')?.classList.contains('cm-tw-source')).toBe(false);
 		editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'app' })) });
 		expect(editor.dom.querySelector('.cm-tw-source')?.textContent).toBe('| A | B |');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelector('.cm-tw-source')?.textContent).toBe('| C | D |');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelectorAll('.cm-tw')).toHaveLength(2);
 		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
 	});
@@ -189,12 +189,12 @@ describe('tableSearchExtension', () => {
 		const markdown = '|A|B|\n|---|---|\n|apple|apple|';
 		const editor = await createEditor(markdown);
 		searchFor(editor, 'apple', 'plum');
-		rootCommand(editor, findNext);
-		rootCommand(editor, replaceNext);
+		findNext(editor);
+		replaceNext(editor);
 		expect(editor.state.doc.toString()).toBe(markdown.replace('apple', 'plum'));
 		expect(selected(editor)).toBe('apple');
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		expect(selected(cellEditor(editor)!)).toBe('apple');
 	});
 
@@ -202,14 +202,14 @@ describe('tableSearchExtension', () => {
 		const markdown = '| A | B |\n|---|---|\n| apple | pear |';
 		const editor = await createEditor(markdown);
 		searchFor(editor, 'apple');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		searchFor(editor, 'apple | pear');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(cellEditor(editor)).toBeNull();
 		expect(selected(editor)).toBe('apple | pear');
 		expect(editor.dom.querySelector('.cm-searchMatch-selected')?.textContent).toBe('apple | pear');
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
 		expect(cellEditor(editor)).toBeNull();
 		expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 0)]);
@@ -223,12 +223,12 @@ describe('tableSearchExtension', () => {
 	])('a multiline match that $label the table reveals it and keeps it revealed', async ({ query, refined, cell: [row, col] }) => {
 		const editor = await createEditor(boundaryMarkdown);
 		searchFor(editor, query);
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
 		editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: refined })) });
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		expect(outlinedCells(editor)).toEqual([cellElement(editor, row, col)]);
 	});
 
@@ -236,11 +236,11 @@ describe('tableSearchExtension', () => {
 		const editor = await createEditor(boundaryMarkdown);
 		for (const query of ['Intro\n\n', '\n\nOutro']) {
 			searchFor(editor, query);
-			rootCommand(editor, findNext);
+			findNext(editor);
 			expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
 			expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
 		}
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		expect(outlinedCells(editor)).toEqual([]);
 	});
 
@@ -255,11 +255,11 @@ describe('tableSearchExtension', () => {
 		});
 		Object.defineProperty(editor.scrollDOM, 'clientHeight', { value: 200, configurable: true });
 		searchFor(editor, 'pear');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		await nextFrame();
 		scrolled.length = 0;
 		const { from, to } = editor.state.selection.main;
-		rootCommand(editor, closeSearchPanel);
+		closeSearchPanel(editor);
 		await nextFrame();
 		expect(scrolled).toEqual([{ from, to }]);
 	});
@@ -267,17 +267,17 @@ describe('tableSearchExtension', () => {
 	test('read-only search reveals source and falls back to an outline with the panel closed', async () => {
 		const readOnly = await createEditor('| A | B |\n|---|---|\n| apple | apple |', { readOnly: true });
 		searchFor(readOnly, 'apple');
-		rootCommand(readOnly, findNext);
+		findNext(readOnly);
 		expect(cellEditor(readOnly)).toBeNull();
 		expect(selected(readOnly)).toBe('apple');
 		expect(readOnly.dom.querySelectorAll('.cm-searchMatch')).toHaveLength(2);
-		rootCommand(readOnly, closeSearchPanel);
+		closeSearchPanel(readOnly);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 0)]);
-		rootCommand(readOnly, findNext);
+		findNext(readOnly);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 1, 1)]);
 		readOnly.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'A' })) });
 		expect(outlinedCells(readOnly)).toEqual([]);
-		rootCommand(readOnly, findNext);
+		findNext(readOnly);
 		expect(outlinedCells(readOnly)).toEqual([cellElement(readOnly, 0, 0)]);
 		readOnly.dispatch({ selection: { anchor: 0 } });
 		expect(readOnly.dom.querySelector('.cm-tw-match-current')).toBeNull();
@@ -286,7 +286,7 @@ describe('tableSearchExtension', () => {
 	test('entering an unnormalized table restores the revealed table while the search panel is open', async () => {
 		const editor = await createEditor('| A | B |\n|---|---|\n| apple | pear |\n\n|C|D|\n|---|---|\n|x|y|');
 		searchFor(editor, 'apple');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
 		clickElement(cellElement(editor, 1, 0));
 		expect(cellEditor(editor)).not.toBeNull();
@@ -297,7 +297,7 @@ describe('tableSearchExtension', () => {
 	test('moving away before an unparsed table is parsed cancels the pending match', () => {
 		const editor = createUnparsedEditor();
 		searchFor(editor, 'apple');
-		rootCommand(editor, findNext);
+		findNext(editor);
 		editor.dispatch({ selection: { anchor: unparsedMarkdown.indexOf('pear') } });
 		forceParsing(editor, editor.state.doc.length);
 		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
@@ -318,8 +318,8 @@ describe('tableSearchExtension', () => {
 	])('a match in an unparsed table $label once parsing catches up', ({ readOnly, closePanel, check }) => {
 		const editor = createUnparsedEditor(readOnly);
 		searchFor(editor, 'apple');
-		if (closePanel) rootCommand(editor, closeSearchPanel);
-		rootCommand(editor, findNext);
+		if (closePanel) closeSearchPanel(editor);
+		findNext(editor);
 		expect(cellEditor(editor)).toBeNull();
 		expect(editor.dom.querySelector('.cm-tw-source, .cm-tw-match-current')).toBeNull();
 		forceParsing(editor, editor.state.doc.length);
@@ -330,13 +330,13 @@ describe('tableSearchExtension', () => {
 		const markdown = 'Intro\n\n| A | B |\n|---|---|\n| apple | pear |';
 		const editor = await createEditor(markdown);
 		searchFor(editor, 'apple', 'plum');
-		rootCommand(editor, findNext);
-		rootCommand(editor, replaceNext);
-		rootCommand(editor, closeSearchPanel);
+		findNext(editor);
+		replaceNext(editor);
+		closeSearchPanel(editor);
 		editor.dispatch({ selection: { anchor: 0 } });
 		expect(cellEditor(editor)).toBeNull();
 
-		rootCommand(editor, undo);
+		undo(editor);
 		expect(editor.state.doc.toString()).toBe(markdown);
 		expect(cellEditor(editor)?.state.doc.toString()).toBe('apple');
 		expect(cellElement(editor, 1, 0).contains(cellEditor(editor)!.dom)).toBe(true);
@@ -344,7 +344,7 @@ describe('tableSearchExtension', () => {
 
 		// Redoing while another cell is active switches to the affected cell.
 		clickElement(cellElement(editor, 1, 1));
-		rootCommand(editor, redo);
+		redo(editor);
 		expect(editor.state.doc.toString()).toBe(markdown.replace('apple', 'plum'));
 		expect(cellEditor(editor)?.state.doc.toString()).toBe('plum');
 		expect(cellElement(editor, 1, 0).contains(cellEditor(editor)!.dom)).toBe(true);

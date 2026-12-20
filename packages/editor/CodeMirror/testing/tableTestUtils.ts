@@ -1,7 +1,7 @@
 import createEditorSettings from '../../testing/createEditorSettings';
 import editorSettingsExtension from '../extensions/editorSettingsExtension';
 import { EditorSelection, EditorState, Extension, TransactionSpec } from '@codemirror/state';
-import { Command, EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { history } from '@codemirror/commands';
 import createTestEditor from './createTestEditor';
 import renderTables from '../extensions/rendering/renderTables';
@@ -104,10 +104,6 @@ export const pressKey = (nested: EditorView, key: string, init: KeyboardEventIni
 	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
 	nested.contentDOM.dispatchEvent(event);
 	return event;
-};
-
-export const rootCommand = (editor: EditorView, command: Command) => {
-	command(editor);
 };
 
 export const createTableState = (doc: string, extensions: Extension[] = []) => EditorState.create({
