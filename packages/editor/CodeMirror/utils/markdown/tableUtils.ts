@@ -309,17 +309,10 @@ export const minimalTextChange = (current: string, expected: string) => {
 	return { from, to, insert: expected.slice(from, end) };
 };
 
-interface EditedCell {
-	row: number;
-	column: number;
-	from: number;
-	to: number;
-}
-
 // Use the original cell boundaries: deleting an outer cell or typing a backslash
 // next to a pipe can make the intermediate Markdown parse as a different table.
 // Emit only layout changes, in coordinates after the content edit.
-export const normalizeAfterEdit = (source: TableSource, active: EditedCell, content: string) => {
+export const normalizeAfterEdit = (source: TableSource, active: CellLocation & TextRange, content: string) => {
 	const table = tableFromSource(source);
 	const rows = [table.header, ...table.body];
 	const edited = rows[active.row].cells[active.column];
