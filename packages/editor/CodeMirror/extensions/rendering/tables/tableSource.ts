@@ -16,6 +16,7 @@ const isParsedThroughNextLine = (state: EditorState, pos: number) => {
 	return syntaxTree(state).length >= through && syntaxTreeAvailable(state, through);
 };
 
+// Lezer parses a leaf block to its end in one step, so a Table node in a partial tree is already complete.
 const tableNodeAt = (state: EditorState, pos: number) => {
 	let node: SyntaxNode | null = syntaxTree(state).resolve(state.doc.lineAt(pos).to, -1);
 	while (node && node.name !== 'Table') node = node.parent;
@@ -36,8 +37,7 @@ export const getTableRange = (state: EditorState, node: SyntaxNode) => {
 		to = row.to;
 	}
 
-	// Wait for the line after the candidate before allowing a whole-table rewrite.
-	if (doc.lineAt(to).to !== to || !isParsedThroughNextLine(state, to)) return null;
+	if (doc.lineAt(to).to !== to) return null;
 	return { from: doc.lineAt(node.from).from, to };
 };
 
@@ -50,9 +50,7 @@ export const findTableRange = (state: EditorState, pos: number) => {
 
 export const tableTreeReady = (state: EditorState, pos: number) => {
 	if (pos < 0 || pos > state.doc.length) return true;
-	if (!isParsedThroughNextLine(state, pos)) return false;
-	const node = tableNodeAt(state, pos);
-	return !node || isParsedThroughNextLine(state, node.to);
+	return !!tableNodeAt(state, pos) || isParsedThroughNextLine(state, pos);
 };
 
 // A blank line keeps the parser from absorbing the following block as table rows.

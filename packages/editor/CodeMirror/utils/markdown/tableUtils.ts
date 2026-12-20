@@ -26,17 +26,16 @@ export interface Table {
 // Parsing
 // ---------------------------------------------------------------------------
 
-// Check if a pipe at position `i` in `text` is unescaped.
-// A pipe is escaped if preceded by an odd number of backslashes.
-const isUnescapedPipe = (text: string, i: number) => {
-	if (text[i] !== '|') return false;
-	let backslashes = 0;
-	let j = i - 1;
-	while (j >= 0 && text[j] === '\\') {
-		backslashes++;
-		j--;
+// Mirrors Lezer's GFM row splitting so cells match the parsed table.
+const scanTableDelimiters = (line: string) => {
+	const delimiters: number[] = [];
+	let escaped = false;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (ch === '|' && !escaped) delimiters.push(i);
+		escaped = !escaped && ch === '\\';
 	}
-	return backslashes % 2 === 0;
+	return delimiters;
 };
 
 // ---------------------------------------------------------------------------
@@ -110,20 +109,17 @@ const splitRowSource = (line: string, offset: number) => {
 	let end = line.length;
 	while (end > start && isLayoutChar(line[end - 1])) end--;
 
-	const hasLeadingPipe = line[start] === '|';
-	const hasTrailingPipe = end - 1 > (hasLeadingPipe ? start : start - 1) && isUnescapedPipe(line, end - 1);
-	const firstGapFrom = hasLeadingPipe ? start + 1 : 0;
-	const lastGapTo = hasTrailingPipe ? end - 1 : line.length;
-
+	const delimiters = scanTableDelimiters(line);
+	const lastPipe = delimiters[delimiters.length - 1];
+	// A lone pipe is a leading pipe, not a trailing one.
+	const hasTrailingPipe = lastPipe === end - 1 && lastPipe !== start;
 	const cells: CellSourceRange[] = [];
-	let gapFrom = firstGapFrom;
-	for (let i = firstGapFrom; i < lastGapTo; i++) {
-		if (isUnescapedPipe(line, i)) {
-			cells.push(makeCellRange(line, gapFrom, i, offset));
-			gapFrom = i + 1;
-		}
+	let gapFrom = 0;
+	for (const pipe of delimiters) {
+		if (pipe !== start) cells.push(makeCellRange(line, gapFrom, pipe, offset));
+		gapFrom = pipe + 1;
 	}
-	cells.push(makeCellRange(line, gapFrom, lastGapTo, offset));
+	if (!hasTrailingPipe) cells.push(makeCellRange(line, gapFrom, line.length, offset));
 	return cells;
 };
 
@@ -178,13 +174,8 @@ export const cellAtPosition = (source: TableSource, pos: number, delimiterRow: '
 };
 
 // Unescaped pipes would split the cell when written to the Markdown source.
-export const findPipeEscapes = (text: string) => {
-	const fixes: TextEdit[] = [];
-	for (let i = 0; i < text.length; i++) {
-		if (isUnescapedPipe(text, i)) fixes.push({ from: i, to: i, insert: '\\' });
-	}
-	return fixes;
-};
+export const findPipeEscapes = (text: string) =>
+	scanTableDelimiters(text).map(from => ({ from, to: from, insert: '\\' }));
 
 // Parse a delimiter cell (e.g. "---", ":---", "---:", ":---:") into a ColumnAlignment.
 const parseAlignment = (cell: string) => {

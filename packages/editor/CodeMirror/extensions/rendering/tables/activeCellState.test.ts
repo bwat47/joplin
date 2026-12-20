@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { syntaxTreeAvailable } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
@@ -103,16 +103,12 @@ describe('activeCellState', () => {
 		expect(getActiveCell(applySpec(state, spec(state)))).toBeNull();
 	});
 
-	test('tableSourceAt waits for parsing beyond the last row', () => {
-		// Extend the table past CodeMirror's initial parse viewport.
+	test.each([
+		'', '\n', '\n\nAfter', '\nplain \\| text', '\n# Next | heading', '\n> quote | text', '\n- list | item',
+	])('tableSourceAt recognizes a complete table before parsing catches up with %j', suffix => {
 		const table = `| A | B |\n|---|---|\n| ${'x'.repeat(5000)} | 2 |`;
-		const doc = `${table}\n# Next heading\n\nmore`;
-		const state = EditorState.create({ doc, extensions: [markdown({ extensions: [GFM] })] });
-		expect(syntaxTree(state).topNode.getChild('Table')?.to).toBe(table.length);
-		expect(tableSourceAt(state, 0)).toBeNull();
-
-		ensureSyntaxTree(state, doc.length, 1000);
-		const parsed = state.update({}).state;
-		expect(tableSourceAt(parsed, 0)?.to).toBe(table.length);
+		const state = EditorState.create({ doc: table + suffix, extensions: [markdown({ extensions: [GFM] })] });
+		expect(syntaxTreeAvailable(state, table.length)).toBe(false);
+		expect(tableSourceAt(state, 0)?.to).toBe(table.length);
 	});
 });
