@@ -17,6 +17,7 @@ import renderInlineMarkdown, { cellOffsetAtPoint } from './tables/renderInlineMa
 
 const cellClass = 'cm-tw-c';
 const headerCellClass = 'cm-tw-h';
+const selectedTableClass = 'cm-tw-selected';
 
 // Restores each rebuilt table's saved offset once its DOM is attached, before the
 // active cell scrolls into view.
@@ -242,7 +243,7 @@ const tableTheme = EditorView.theme({
 		tableLayout: 'auto',
 	},
 	// Selection halo when the document selection covers the whole table.
-	[`& .${tableContainerClass}.cm-tw-selected`]: {
+	[`& .${tableContainerClass}.${selectedTableClass}`]: {
 		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.18))',
 		borderRadius: '4px',
 	},
@@ -341,11 +342,18 @@ const tableTheme = EditorView.theme({
 
 const syncSelectionHighlight = (view: EditorView) => {
 	const sel = view.state.selection.main;
+	if (sel.empty) {
+		for (const table of view.contentDOM.querySelectorAll(`.${selectedTableClass}`)) {
+			table.classList.remove(selectedTableClass);
+		}
+		return;
+	}
+
 	for (const c of tableContainers(view)) {
 		const range = tableRangeForContainer(view, c);
 		if (!range) continue;
-		const covered = sel.from <= range.from && sel.to >= range.to && sel.from !== sel.to;
-		c.classList.toggle('cm-tw-selected', covered);
+		const covered = sel.from <= range.from && sel.to >= range.to;
+		c.classList.toggle(selectedTableClass, covered);
 	}
 };
 
