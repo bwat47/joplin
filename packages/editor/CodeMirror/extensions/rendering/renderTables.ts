@@ -269,7 +269,6 @@ const tableTheme = EditorView.theme({
 		whiteSpace: 'break-spaces',
 	},
 	[`& .${cellClass}:focus-within`]: {
-		backgroundColor: 'var(--joplin-selected-color, rgba(0,120,255,0.06))',
 		boxShadow: 'inset 0 0 0 2px var(--joplin-color3, #0078ff)',
 	},
 	[`& .${headerCellClass}`]: {
