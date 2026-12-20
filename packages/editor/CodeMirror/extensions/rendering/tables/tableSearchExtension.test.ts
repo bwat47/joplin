@@ -215,39 +215,31 @@ describe('tableSearchExtension', () => {
 		expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 0)]);
 	});
 
-	test('boundary-spanning multiline matches reveal the table and keep it revealed', async () => {
-		const markdown = 'Intro\n\n| A | B |\n|---|---|\n| apple | pear |\n\nOutro';
-		const editor = await createEditor(markdown);
+	const boundaryMarkdown = 'Intro\n\n| A | B |\n|---|---|\n| apple | pear |\n\nOutro';
 
-		// Match starts inside the table and ends outside it.
-		searchFor(editor, 'pear |\n\nOutro');
+	test.each([
+		{ label: 'ends outside', query: 'pear |\n\nOutro', refined: 'pear |\n\nOut', cell: [1, 1] as const },
+		{ label: 'starts before', query: 'Intro\n\n| A', refined: 'Intro\n\n|', cell: [0, 0] as const },
+	])('a multiline match that $label the table reveals it and keeps it revealed', async ({ query, refined, cell: [row, col] }) => {
+		const editor = await createEditor(boundaryMarkdown);
+		searchFor(editor, query);
 		rootCommand(editor, findNext);
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
-		editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'pear |\n\nOut' })) });
+		editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: refined })) });
 		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
 		rootCommand(editor, closeSearchPanel);
-		expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 1)]);
+		expect(outlinedCells(editor)).toEqual([cellElement(editor, row, col)]);
+	});
 
-		// Match starts before the table and ends inside it.
-		searchFor(editor, 'Intro\n\n| A');
-		rootCommand(editor, findNext);
-		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
-		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
-		editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'Intro\n\n|' })) });
-		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
-		rootCommand(editor, closeSearchPanel);
-		expect(outlinedCells(editor)).toEqual([cellElement(editor, 0, 0)]);
-
-		// Adjacent matches that only touch a table boundary do not reveal or outline it.
-		searchFor(editor, 'Intro\n\n');
-		rootCommand(editor, findNext);
-		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
-		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
-		searchFor(editor, '\n\nOutro');
-		rootCommand(editor, findNext);
-		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
-		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
+	test('adjacent matches that only touch a table boundary do not reveal or outline it', async () => {
+		const editor = await createEditor(boundaryMarkdown);
+		for (const query of ['Intro\n\n', '\n\nOutro']) {
+			searchFor(editor, query);
+			rootCommand(editor, findNext);
+			expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
+			expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
+		}
 		rootCommand(editor, closeSearchPanel);
 		expect(outlinedCells(editor)).toEqual([]);
 	});
@@ -312,34 +304,26 @@ describe('tableSearchExtension', () => {
 		expect(editor.dom.querySelector('.cm-tw')).not.toBeNull();
 	});
 
-	test('reveals an unparsed table as source once parsing catches up while the search panel is open', () => {
-		const editor = createUnparsedEditor();
+	test.each([
+		{ label: 'reveals it as source with the search panel open', readOnly: false, closePanel: false, check: (editor: EditorView) => {
+			expect(editor.dom.querySelector('.cm-tw')).toBeNull();
+			expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
+		} },
+		{ label: 'activates the cell editor with the search panel closed', readOnly: false, closePanel: true, check: (editor: EditorView) => {
+			expect(selected(cellEditor(editor)!)).toBe('apple');
+		} },
+		{ label: 'outlines the matching cell of a read-only table with the search panel closed', readOnly: true, closePanel: true, check: (editor: EditorView) => {
+			expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 0)]);
+		} },
+	])('a match in an unparsed table $label once parsing catches up', ({ readOnly, closePanel, check }) => {
+		const editor = createUnparsedEditor(readOnly);
 		searchFor(editor, 'apple');
-		rootCommand(editor, findNext);
-		expect(editor.dom.querySelector('.cm-tw-source')).toBeNull();
-		forceParsing(editor, editor.state.doc.length);
-		expect(editor.dom.querySelector('.cm-tw')).toBeNull();
-		expect(editor.dom.querySelectorAll('.cm-tw-source')).toHaveLength(3);
-	});
-
-	test('activates the cell editor for an unparsed table once parsing catches up with the search panel closed', () => {
-		const editor = createUnparsedEditor();
-		searchFor(editor, 'apple');
-		rootCommand(editor, closeSearchPanel);
+		if (closePanel) rootCommand(editor, closeSearchPanel);
 		rootCommand(editor, findNext);
 		expect(cellEditor(editor)).toBeNull();
+		expect(editor.dom.querySelector('.cm-tw-source, .cm-tw-match-current')).toBeNull();
 		forceParsing(editor, editor.state.doc.length);
-		expect(selected(cellEditor(editor)!)).toBe('apple');
-	});
-
-	test('outlines the matching cell of an unparsed read-only table once parsing catches up with the search panel closed', () => {
-		const editor = createUnparsedEditor(true);
-		searchFor(editor, 'apple');
-		rootCommand(editor, closeSearchPanel);
-		rootCommand(editor, findNext);
-		expect(editor.dom.querySelector('.cm-tw-match-current')).toBeNull();
-		forceParsing(editor, editor.state.doc.length);
-		expect(outlinedCells(editor)).toEqual([cellElement(editor, 1, 0)]);
+		check(editor);
 	});
 
 	test('undoing and redoing a search-panel replace activates the affected cell', async () => {

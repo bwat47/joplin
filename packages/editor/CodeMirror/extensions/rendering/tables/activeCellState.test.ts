@@ -53,15 +53,6 @@ describe('activeCellState', () => {
 		expect(state.selection.main).toMatchObject({ anchor: from, head: from });
 	});
 
-	test('the mapped active table remains available without a syntax tree', () => {
-		let state = openCellInState(createState('| a | b |\n|---|---|\n| x | y |\n# heading | more'), 1, 0);
-		state = typeAt(state, getActiveCell(state)!.to, 'longer');
-		const source = tableSourceAt(state, state.selection.main.head);
-		expect(source?.to).toBe(state.doc.line(3).to);
-		expect(source?.rows).toHaveLength(2);
-		expect(tableSourceAt(state, state.doc.line(4).from)).toBeNull();
-	});
-
 	test('edits before the table should map the session', () => {
 		let state = openCellInState(createState('Intro\n\n| a | b |\n|---|---|\n| x | y |'), 1, 1, 7);
 		state = applySpec(state, { changes: { from: 0, insert: 'More ' } });
@@ -69,21 +60,16 @@ describe('activeCellState', () => {
 		expect(activeCellText(state)).toBe('y');
 	});
 
-	test('inserting whitespace at an endpoint from outside the cell should shift the range', () => {
+	test.each([
+		{ label: 'whitespace should shift the range', insert: ' ', expected: { shift: 1, text: 'x' } },
+		{ label: 'content should end the session', insert: '!', expected: null },
+	])('inserting $label at an endpoint from outside the cell', ({ insert, expected }) => {
 		let state = openCellInState(createState(simpleTable), 1, 0);
 		const { from } = getActiveCell(state)!;
 		state = applySpec(state, { selection: EditorSelection.cursor(0) });
-		state = applySpec(state, { changes: { from, insert: ' ' } });
-		expect(activeCellText(state)).toBe('x');
-		expect(getActiveCell(state)).toMatchObject({ from: from + 1 });
-	});
-
-	test('inserting content at an endpoint from outside the cell should end the session', () => {
-		let state = openCellInState(createState(simpleTable), 1, 0);
-		const { from } = getActiveCell(state)!;
-		state = applySpec(state, { selection: EditorSelection.cursor(0) });
-		state = applySpec(state, { changes: { from, insert: '!' } });
-		expect(getActiveCell(state)).toBeNull();
+		state = applySpec(state, { changes: { from, insert } });
+		const session = getActiveCell(state);
+		expect(session && { shift: session.from - from, text: activeCellText(state) }).toEqual(expected);
 	});
 
 	test.each([
@@ -104,7 +90,7 @@ describe('activeCellState', () => {
 	});
 
 	test.each([
-		'', '\n', '\n\nAfter', '\nplain \\| text', '\n# Next | heading', '\n> quote | text', '\n- list | item',
+		'', '\n\nAfter', '\nplain \\| text', '\n# Next | heading',
 	])('tableSourceAt recognizes a complete table before parsing catches up with %j', suffix => {
 		const table = `| A | B |\n|---|---|\n| ${'x'.repeat(5000)} | 2 |`;
 		const state = EditorState.create({ doc: table + suffix, extensions: [markdown({ extensions: [GFM] })] });

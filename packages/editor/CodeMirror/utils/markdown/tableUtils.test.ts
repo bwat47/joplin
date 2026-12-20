@@ -21,9 +21,14 @@ describe('tableUtils', () => {
 		return text;
 	};
 
-	it('should parse alignment markers', () => {
-		const table = parseTable('| L | C | R | N |\n|:--|:-:|--:|---|')!;
-		expect(table.alignments).toEqual([ColumnAlignment.Left, ColumnAlignment.Center, ColumnAlignment.Right, ColumnAlignment.None]);
+	it('should pad cells and delimiters according to column alignment', () => {
+		const table = parseTable('| left | center | right | none |\n|:--|:--:|--:|---|\n| a | a | a | a |\n| ab | ab | ab | ab |')!;
+		expect(serializeTable(table)).toBe([
+			'| left | center | right | none |',
+			'| :--- | :----: | ----: | ---- |',
+			'| a    |   a    |     a | a    |',
+			'| ab   |   ab   |    ab | ab   |',
+		].join('\n'));
 	});
 
 	it('should expand the header and shorter rows to the widest body row', () => {

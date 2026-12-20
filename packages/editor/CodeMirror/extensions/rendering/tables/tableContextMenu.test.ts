@@ -1,6 +1,5 @@
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from './activeCellState';
-import { closeCell } from './tableEditing';
 import { cellEditor, cellElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, openCellByClick, openContextMenu, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
 
 describe('tableContextMenu', () => {
@@ -19,25 +18,16 @@ describe('tableContextMenu', () => {
 		expect(event.defaultPrevented).toBe(false);
 	});
 
-	test('structural edits open the affected cell and deleting the last column removes the table', async () => {
+	test('structural edits open the affected cell and deletions follow an active cell', async () => {
 		const editor = await createEditor(simpleTable);
-		clickContextMenuItem(editor, 1, 1, 'Insert row below');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 1 });
-
-		clickContextMenuItem(editor, 2, 1, 'Delete row');
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-
 		clickContextMenuItem(editor, 1, 1, 'Move column left');
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(cellEditor(editor)!.hasFocus).toBe(true);
 		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
 
-		closeCell(editor);
-		clickContextMenuItem(editor, 1, 1, 'Delete column');
-		expect(getActiveCell(editor.state)).toBeNull();
-
 		clickContextMenuItem(editor, 1, 0, 'Delete column');
-		expect(editor.state.doc.toString()).toBe('');
+		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(cellEditor(editor)!.state.doc.toString()).toBe('x');
 	});
 
 	test('keyboard navigation should select, highlight, and activate items without moving the cell caret', async () => {

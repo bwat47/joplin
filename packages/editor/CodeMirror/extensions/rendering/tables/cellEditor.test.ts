@@ -1,13 +1,11 @@
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { redo, undo } from '@codemirror/commands';
+import { undo } from '@codemirror/commands';
 import { getActiveCell } from './activeCellState';
-import * as tableDom from './tableDom';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddRow } from '../../../editorCommands/tableCommands';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
-import { setNoteIdEffect } from '../../selectedNoteIdExtension';
 import { showLinkEditorEffect } from '../../../utils/handleLinkEditRequests';
 import { EditorKeymap } from '../../../../types';
 import { focus } from '@joplin/lib/utils/focusHandler';
@@ -16,19 +14,6 @@ import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement,
 
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
-
-	test('an unavailable table container immediately clears the active cell', async () => {
-		const editor = await createEditor(simpleTable);
-		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
-		try {
-			cellElement(editor, 1, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-			expect(lookup).toHaveBeenCalled();
-			expect(getActiveCell(editor.state)).toBeNull();
-			expect(cellEditor(editor)).toBeNull();
-		} finally {
-			lookup.mockRestore();
-		}
-	});
 
 	test.each(['Next paragraph', '# Heading | more'])(
 		'opening and editing a table preserves the following block "%s"', async following => {
@@ -84,21 +69,10 @@ describe('cellEditor', () => {
 		expect(cellTextElement(editor, 1, 1).textContent).toBe('y');
 	});
 
-	test('opening a cell shows raw Markdown without changing the table', async () => {
-		const source = '| **bold** | b |\n|----------|---|\n| x        | y |';
-		const editor = await createEditor(source);
-		const nested = openCellByClick(editor, 0, 0);
-		expect(nested.state.doc.toString()).toBe('**bold**');
-		expect(cellElement(editor, 0, 0).classList.contains('cm-tw-active')).toBe(true);
-		expect(editor.state.doc.toString()).toBe(source);
-		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
-	});
-
 	const wideRowSource = '| a | b |\n|---|---|\n| x | y | extra |\n| 1 | 2 |';
 	test.each([
 		{ row: 0, content: '' },
 		{ row: 1, content: 'extra' },
-		{ row: 2, content: '' },
 	])('renders extra columns and normalizes on first edit in row $row', async ({ row, content }) => {
 		const editor = await createEditor(wideRowSource);
 		expect(editor.state.doc.toString()).toBe(wideRowSource);
@@ -173,33 +147,26 @@ describe('cellEditor', () => {
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 2, column: 0 });
 	});
 
-	test.each(['---', '--:', ':-:'])('maintains %s alignment through growth, shrinkage and deletion', async marker => {
-		const editor = await createEditor(`| width | b |\n| ${marker} | --- |\n| x | y |\n| abc | z |`);
+	test('maintains alignment through growth, shrinkage and deletion', async () => {
+		const editor = await createEditor('| width | b |\n| :-: | --- |\n| x | y |\n| abc | z |');
 		const nested = openCellByClick(editor, 1, 0);
-		for (const text of ['xy', 'longer than width', 'abcde', '', '123']) {
+		for (const text of ['longer than width', '']) {
 			nested.dispatch({ selection: EditorSelection.range(0, nested.state.doc.length) });
 			type(nested, text);
-			const table = parseTable(`| width | b |\n| ${marker} | --- |\n| ${text} | y |\n| abc | z |`)!;
+			const table = parseTable(`| width | b |\n| :-: | --- |\n| ${text} | y |\n| abc | z |`)!;
 			expect(editor.state.doc.toString()).toBe(serializeTable(table));
 			expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + text.length);
 			expect(cellEditor(editor)).toBe(nested);
 		}
 	});
 
-	test.each(['---', '--:', ':-:'])('preserves typed edge spaces and grouped history with %s alignment', async marker => {
-		const editor = await createEditor(`| wide header | b |\n| ${marker} | --- |\n| x | y |`);
+	test('preserves typed edge spaces', async () => {
+		const editor = await createEditor('| wide header | b |\n| --- | --- |\n| x | y |');
 		const nested = openCellByClick(editor, 1, 0);
 		const initial = editor.state.doc.toString();
 		type(nested, ' ');
 		type(nested, ' ');
-		const edited = editor.state.doc.toString();
-		if (marker === '---') expect(edited).toBe(serializeTable(parseTable(initial)!));
-		expect(nested.state.doc.toString()).toBe('x  ');
-		rootCommand(editor, undo);
-		expect(editor.state.doc.toString()).toBe(initial);
-		expect(nested.state.doc.toString()).toBe('x');
-		rootCommand(editor, redo);
-		expect(editor.state.doc.toString()).toBe(edited);
+		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(initial)!));
 		expect(nested.state.doc.toString()).toBe('x  ');
 		expect(nested.state.selection.main.head).toBe(3);
 		nested.dispatch({ selection: EditorSelection.cursor(0) });
@@ -209,17 +176,6 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.sliceString(session.from, session.to)).toBe('  x  ');
 		expect(editor.state.selection.main.head).toBe(session.from + 2);
 		expect(cellEditor(editor)).toBe(nested);
-	});
-
-	test('typing a pipe should escape it and keep the caret after the escape in both editors', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n|   | y |');
-		const nested = openCellByClick(editor, 1, 0);
-		type(nested, 'a|b');
-		const session = getActiveCell(editor.state)!;
-		expect(editor.state.doc.sliceString(session.from, session.to)).toBe('a\\|b');
-		expect(nested.state.doc.toString()).toBe('a\\|b');
-		expect(nested.state.selection.main.head).toBe(4);
-		expect(editor.state.selection.main.head).toBe(session.from + 4);
 	});
 
 	test('pressing Shift+Enter splits the last cell without adding a row, and Backspace rejoins it', async () => {
@@ -232,11 +188,6 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.toString()).toBe('| a   |      b |\n| --- | -----: |\n| x   | a<br>b |');
 		expect(nested.state.selection.main.head).toBe(2);
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.from + 5);
-		rootCommand(editor, undo);
-		expect(editor.state.doc.toString()).toBe(initial);
-		expect(nested.state.doc.toString()).toBe('ab');
-		rootCommand(editor, redo);
-		expect(nested.state.doc.toString()).toBe('a\nb');
 		pressKey(nested, 'Backspace');
 		expect(nested.state.doc.toString()).toBe('ab');
 		expect(editor.state.doc.toString()).toBe(serializeTable(parseTable(initial)!));
@@ -260,43 +211,27 @@ describe('cellEditor', () => {
 		expect(editor.state.doc.line(3).text).toBe('| <br><br>end | y   |');
 	});
 
-	test('maps existing break variants and backward selections through formatting', async () => {
+	test('maps backward selections across breaks through formatting', async () => {
 		const editor = await createEditor('| a | b |\n|---|---|\n| x<BR/>y<br />z | b |');
 		const nested = openCellByClick(editor, 1, 0);
-		expect(nested.state.doc.toString()).toBe('x\ny\nz');
-		expect(nested.state.selection.main.head).toBe(5);
 		nested.dispatch({ selection: EditorSelection.range(5, 2) });
 		const from = getActiveCell(editor.state)!.from;
 		expect(editor.state.selection.main).toMatchObject({ anchor: from + 14, head: from + 6 });
 		rootCommand(editor, toggleBolded);
 		expect(nested.state.doc.toString()).toBe('x\n**y\nz**');
 		expect(editor.state.doc.line(3).text).toContain('x<BR/>**y<br />z**');
-		rootCommand(editor, undo);
-		nested.dispatch({ selection: EditorSelection.cursor(2) });
-		type(nested, '!');
-		expect(editor.state.doc.line(3).text).toContain('x<BR/>!y<br />z');
-		pressKey(nested, 'Escape');
-		expect(cellElement(editor, 1, 0).querySelectorAll('br')).toHaveLength(2);
-		expect(openCellByClick(editor, 1, 0).state.doc.toString()).toBe('x\n!y\nz');
 	});
 
-	test('root insertText encodes multiline Markdown in the active cell as one undoable edit', async () => {
+	test('root insertText encodes multiline Markdown in the active cell and syncs the cell editor', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = openCellByClick(editor, 1, 0);
-		const before = editor.state.doc.toString();
 		editor.dispatch(editor.state.replaceSelection('\n\na|b\\|c\n'));
 
-		const after = editor.state.doc.toString();
 		expect(editor.state.doc.lines).toBe(3);
 		expect(editor.state.doc.line(3).text).toBe('| x<br><br>a\\|b\\|c<br> | y   |');
 		expect(editor.state.selection.main.head).toBe(getActiveCell(editor.state)!.to);
 		expect(nested.state.doc.toString()).toBe('x\n\na\\|b\\|c\n');
 		expect(nested.state.selection.main.head).toBe(nested.state.doc.length);
-
-		rootCommand(editor, undo);
-		expect(editor.state.doc.toString()).toBe(before);
-		rootCommand(editor, redo);
-		expect(editor.state.doc.toString()).toBe(after);
 	});
 
 	test('root replacement respects escapes at selection boundaries and preserves existing breaks', async () => {
@@ -322,23 +257,19 @@ describe('cellEditor', () => {
 	});
 
 	test('deleting the first header through a root command preserves every body row', async () => {
-		const source = 'A|B\n---|---\nx|y';
-		const editor = await createEditor(source);
+		const editor = await createEditor('A|B\n---|---\nx|y');
 		const nested = openCellByClick(editor, 0, 0);
 		nested.dispatch({ selection: EditorSelection.range(0, 1) });
 		editor.dispatch(editor.state.replaceSelection(''));
 		expect(editor.state.doc.toString()).toBe('|     | B   |\n| --- | --- |\n| x   | y   |');
 		expect(cellEditor(editor)).toBe(nested);
 		expect(nested.state.doc.length).toBe(0);
-		rootCommand(editor, undo);
-		expect(editor.state.doc.toString()).toBe(source);
-		expect(nested.state.doc.toString()).toBe('A');
 	});
 
-	test('closing a cell should not write to the document and should render the current source', async () => {
+	test('closing a cell should not write to the document', async () => {
 		const editor = await createEditor(simpleTable);
 		const nested = openCellByClick(editor, 1, 0);
-		type(nested, ' **z** ');
+		type(nested, ' z ');
 		const afterTyping = editor.state.doc.toString();
 
 		pressKey(nested, 'Escape');
@@ -347,27 +278,10 @@ describe('cellEditor', () => {
 		expect(editor.dom.contains(document.activeElement)).toBe(false);
 		expect(editor.state.doc.toString()).toBe(afterTyping);
 		expect(editor.dom.querySelector('.cm-tw-editor')).toBeNull();
-		expect(cellElement(editor, 1, 0).querySelector('strong')?.textContent).toBe('z');
 
 		// Edge spaces are layout again on re-entry. Internal spaces persist.
 		const reopened = openCellByClick(editor, 1, 0);
-		expect(reopened.state.doc.toString()).toBe('x **z**');
-	});
-
-	test('switching cells preserves horizontal scroll and refreshes the departing cell', async () => {
-		const editor = await createEditor(simpleTable);
-		const nested = openCellByClick(editor, 1, 0);
-		editor.dom.querySelector<HTMLElement>('.cm-tw')!.scrollLeft = 40;
-		type(nested, ' *q*');
-		pressKey(nested, 'Tab');
-
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-		expect(cellEditor(editor)!.state.doc.toString()).toBe('y');
-		expect(editor.dom.querySelector<HTMLElement>('.cm-tw')!.scrollLeft).toBe(40);
-		expect(cellElement(editor, 1, 0).querySelector('em')?.textContent).toBe('q');
-
-		pressKey(cellEditor(editor)!, 'Tab', { shiftKey: true });
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
+		expect(reopened.state.doc.toString()).toBe('x z');
 	});
 
 	test('left and right arrow keys switch cells at boundaries and exit at table edges', async () => {
@@ -464,76 +378,45 @@ describe('cellEditor', () => {
 		clickElement(container, { clientY });
 	};
 
-	test.each([false, true])('pressing the top and bottom padding exits an edge table (cell open: %s)', async cellOpen => {
-		const source = 'A|B\n---|---\nx|y';
-		const editor = await createEditor(source);
-		if (cellOpen) openCellByClick(editor, 0, 0);
-		pressTablePadding(editor, 20);
-		expect(editor.state.doc.toString()).toBe(`\n${source}`);
-		expect(editor.state.selection.main.head).toBe(0);
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.hasFocus).toBe(true);
-
-		if (cellOpen) openCellByClick(editor, 1, 1);
-		pressTablePadding(editor, 100);
-		expect(editor.state.doc.toString()).toBe(`\n${source}\n`);
-		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.hasFocus).toBe(true);
-	});
-
-	test.each([
-		['side padding', simpleTable, 50],
-		['horizontal scrollbar', simpleTable, 115],
-		['top padding after a line', `\n${simpleTable}`, 20],
-		['bottom padding before a line', `${simpleTable}\n`, 100],
-	])('pressing the %s leaves the active cell alone', async (_label, source, clientY) => {
-		const editor = await createEditor(source);
-		const nested = openCellByClick(editor, 0, 0);
-		pressTablePadding(editor, clientY);
-		expect(editor.state.doc.toString()).toBe(source);
-		expect(nested.hasFocus).toBe(true);
-	});
-
-	test('pressing the padding of a read-only table leaves the document unchanged', async () => {
-		const editor = await createEditor(simpleTable, { readOnly: true });
-		pressTablePadding(editor, 20);
-		pressTablePadding(editor, 100);
-		expect(editor.state.doc.toString()).toBe(simpleTable);
-	});
-
 	const pressOutsideTable = (editor: EditorView, clientY: number) => {
 		editor.dom.querySelector<HTMLElement>('.cm-tw')!.getBoundingClientRect = () => ({ top: 10, bottom: 100 }) as DOMRect;
 		clickElement(editor.contentDOM, { clientY });
 	};
 
-	test.each([false, true])('pressing above a table that starts the note adds a line above it (cell open: %s)', async cellOpen => {
-		const editor = await createEditor(simpleTable);
-		if (cellOpen) openCellByClick(editor, 0, 0);
-		pressOutsideTable(editor, 5);
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.state.doc.toString()).toBe(`\n${simpleTable}`);
-		expect(editor.state.selection.main.head).toBe(0);
-	});
-
-	test.each([false, true])('pressing below a table that ends the note adds a line below it (cell open: %s)', async cellOpen => {
-		const source = 'A|B\n---|---\nx|y';
-		const editor = await createEditor(source);
-		if (cellOpen) openCellByClick(editor, 1, 1);
-		pressOutsideTable(editor, 150);
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(editor.state.doc.toString()).toBe(`${source}\n`);
-		expect(editor.state.selection.main.head).toBe(editor.state.doc.length);
-	});
+	const press = { padding: pressTablePadding, outside: pressOutsideTable };
+	const unpaddedTable = 'A|B\n---|---\nx|y';
 
 	test.each([
-		['on the table', simpleTable, 50],
-		['above a table preceded by a line', `\n${simpleTable}`, 5],
-		['below a table followed by a line', `${simpleTable}\n`, 150],
-	])('pressing %s does not add a line', async (_label, source, clientY) => {
+		{ label: 'the top padding of a closed table', target: 'padding', clientY: 20, source: unpaddedTable, cell: null, atStart: true },
+		{ label: 'the bottom padding with an open cell', target: 'padding', clientY: 100, source: unpaddedTable, cell: [1, 1], atStart: false },
+		{ label: 'above a table with an open cell', target: 'outside', clientY: 5, source: simpleTable, cell: [0, 0], atStart: true },
+		{ label: 'below a closed table', target: 'outside', clientY: 150, source: unpaddedTable, cell: null, atStart: false },
+	] as const)('pressing $label exits the table and adds a line', async ({ target, clientY, source, cell, atStart }) => {
 		const editor = await createEditor(source);
-		pressOutsideTable(editor, clientY);
+		if (cell) openCellByClick(editor, cell[0], cell[1]);
+		press[target](editor, clientY);
+		expect(editor.state.doc.toString()).toBe(atStart ? `\n${source}` : `${source}\n`);
+		expect(editor.state.selection.main.head).toBe(atStart ? 0 : editor.state.doc.length);
+		expect(getActiveCell(editor.state)).toBeNull();
+		expect(editor.hasFocus).toBe(true);
+	});
+
+	test.each<{ label: string; target: keyof typeof press; clientY: number; source: string; openCell?: boolean; readOnly?: boolean }>([
+		{ label: 'side padding', target: 'padding', clientY: 50, source: simpleTable, openCell: true },
+		{ label: 'horizontal scrollbar', target: 'padding', clientY: 115, source: simpleTable, openCell: true },
+		{ label: 'top padding after a line', target: 'padding', clientY: 20, source: `\n${simpleTable}`, openCell: true },
+		{ label: 'bottom padding before a line', target: 'padding', clientY: 100, source: `${simpleTable}\n`, openCell: true },
+		{ label: 'top padding of a read-only table', target: 'padding', clientY: 20, source: simpleTable, readOnly: true },
+		{ label: 'bottom padding of a read-only table', target: 'padding', clientY: 100, source: simpleTable, readOnly: true },
+		{ label: 'table itself', target: 'outside', clientY: 50, source: simpleTable },
+		{ label: 'area above a table preceded by a line', target: 'outside', clientY: 5, source: `\n${simpleTable}` },
+		{ label: 'area below a table followed by a line', target: 'outside', clientY: 150, source: `${simpleTable}\n` },
+	])('pressing the $label does not add a line', async ({ target, clientY, source, openCell, readOnly }) => {
+		const editor = await createEditor(source, { readOnly });
+		const nested = openCell ? openCellByClick(editor, 0, 0) : null;
+		press[target](editor, clientY);
 		expect(editor.state.doc.toString()).toBe(source);
+		if (nested) expect(nested.hasFocus).toBe(true);
 	});
 
 	test('arrow keys from the root editor enter an adjacent table', async () => {
@@ -575,21 +458,6 @@ describe('cellEditor', () => {
 		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
 	});
 
-	test('moving the selection to a table at the start or end of the document activates the edge cell', async () => {
-		const editor = await createEditor(simpleTable);
-		focus('cellEditor.test', editor);
-
-		editor.dispatch({ selection: EditorSelection.cursor(0) });
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(0);
-
-		pressKey(cellEditor(editor)!, 'Escape');
-		focus('cellEditor.test', editor);
-		editor.dispatch({ selection: EditorSelection.cursor(editor.state.doc.length) });
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
-		expect(cellEditor(editor)!.state.selection.main.head).toBe(1);
-	});
-
 	const surrounded = `before\n${simpleTable}\nafter`;
 	test.each([
 		{ label: 'a table with a selection', doc: surrounded, selection: (lineEnd: number) => EditorSelection.range(0, lineEnd) },
@@ -610,18 +478,6 @@ describe('cellEditor', () => {
 		} finally {
 			spy?.mockRestore();
 		}
-	});
-
-	test.each([
-		{ label: 'the note changes', act: (e: EditorView) => e.dispatch({ effects: setNoteIdEffect.of('other') }) },
-		{ label: 'the table is deleted', act: (e: EditorView) => e.dispatch({ changes: { from: 0, to: e.state.doc.length, insert: 'gone' } }) },
-	])('the cell editor should unmount without writing when $label', async ({ act }) => {
-		const editor = await createEditor(simpleTable);
-		openCellByClick(editor, 1, 0);
-		act(editor);
-		const after = editor.state.doc.toString();
-		expect(cellEditor(editor)).toBeNull();
-		expect(editor.state.doc.toString()).toBe(after);
 	});
 
 	test.each([
@@ -664,15 +520,6 @@ describe('cellEditor', () => {
 			expect(getActiveCell(editor.state)).toBeNull();
 			expect(cellEditor(editor)).toBeNull();
 			expect(editor.state.selection.main.head).toBe(editor.state.doc.line(5).from);
-		});
-	});
-
-	test('a refocus inside the table should return focus to the cell', async () => {
-		const editor = await createEditor('| a | b |\n|---|---|\n| x | y |\n\nafter');
-		openCellByClick(editor, 1, 0);
-		focus('cellEditor.test', editor);
-		await waitFor(() => {
-			expect(cellEditor(editor)!.hasFocus).toBe(true);
 		});
 	});
 

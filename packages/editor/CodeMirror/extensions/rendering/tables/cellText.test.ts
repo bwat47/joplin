@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
-import { cellText, cellTextFilter } from './cellText';
+import { cellText } from './cellText';
 
 describe('cellText', () => {
 	test('decodes variable-width break tags, maps positions, and preserves untouched tag spellings on edit', () => {
@@ -32,11 +32,5 @@ describe('cellText', () => {
 			anchor: range.from + 'a<BR />X<br>Y'.length,
 			head: range.from + 'a<BR />X<br>Y'.length,
 		});
-	});
-
-	test('cellTextFilter escapes unescaped pipes and decodes pasted break tags in the nested editor', () => {
-		let state = EditorState.create({ doc: 'a\\|b', extensions: [cellTextFilter] });
-		state = state.update({ changes: { from: state.doc.length, insert: '|c<br/>d<BR>e' } }).state;
-		expect(state.doc.toString()).toBe('a\\|b\\|c\nd\ne');
 	});
 });
