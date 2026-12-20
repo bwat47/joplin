@@ -325,7 +325,7 @@ const tableTheme = EditorView.theme({
 		textAlign: 'center',
 		'&:hover': {
 			backgroundColor: 'var(--joplin-color3, #0078ff)',
-			color: '#fff',
+			color: 'var(--joplin-background-color, #fff)',
 			borderColor: 'var(--joplin-color3, #0078ff)',
 		},
 	},
