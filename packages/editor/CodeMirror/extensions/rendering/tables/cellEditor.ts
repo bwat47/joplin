@@ -248,7 +248,6 @@ class CellEditorPlugin {
 		const editor = new EditorView({
 			state: EditorState.create({ doc: text, selection, extensions: this.createExtensions() }),
 			parent: host,
-			dispatchTransactions: (transactions, nestedView) => this.onCellTransactions(transactions, nestedView),
 		});
 		this.mounted = { row: session.row, column: session.column, cell, host, editor };
 		return this.mounted;
@@ -294,9 +293,8 @@ class CellEditorPlugin {
 		if (spec.changes || spec.selection) editor.dispatch(spec);
 	}
 
-	private onCellTransactions(transactions: readonly Transaction[], editor: EditorView) {
-		editor.update(transactions);
-		if (editor !== this.mounted?.editor) return;
+	private onCellUpdate({ view, transactions }: ViewUpdate) {
+		if (view !== this.mounted?.editor) return;
 		for (const tr of transactions) {
 			if (tr.annotation(cellSyncAnnotation)) continue;
 			if (tr.docChanged) this.forwardChanges(tr);
@@ -375,6 +373,7 @@ class CellEditorPlugin {
 				spellcheck: settings?.spellcheckEnabled ? 'true' : 'false',
 			}),
 			cellTextFilter,
+			Prec.lowest(EditorView.updateListener.of(update => this.onCellUpdate(update))),
 			cellEditorTheme,
 			...editingExtensions,
 			// After the Emacs keymap so that its bindings (e.g. Ctrl-b) win, as in the root editor.
