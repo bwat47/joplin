@@ -407,9 +407,8 @@ const addColumn = (table: Table, afterIndex: number) => {
 	return { header: newHeader, alignments: newAlignments, body: newBody };
 };
 
-// Delete a row at the given index.
-// Returns null if the table would become invalid (no body rows is fine,
-// but we need at least a header).
+// Delete a body row at the given index.
+// Returns null if the index is past the last body row.
 const deleteRow = (table: Table, rowIndex: number) => {
 	if (rowIndex >= table.body.length) return null;
 
