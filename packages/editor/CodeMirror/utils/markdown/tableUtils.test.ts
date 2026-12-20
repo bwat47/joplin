@@ -23,7 +23,7 @@ describe('tableUtils', () => {
 
 	const parse = (text: string) => tableFromSource(resolveTableSource(text, 0)!);
 
-	it('should pad cells and delimiters according to column alignment', () => {
+	test('should pad cells and delimiters according to column alignment', () => {
 		const table = parse('| left | center | right | none |\n|:--|:--:|--:|---|\n| a | a | a | a |\n| ab | ab | ab | ab |')!;
 		expect(serializeTable(table)).toBe([
 			'| left | center | right | none |',
@@ -33,7 +33,7 @@ describe('tableUtils', () => {
 		].join('\n'));
 	});
 
-	it('should expand the header and shorter rows to the widest body row', () => {
+	test('should expand the header and shorter rows to the widest body row', () => {
 		const text = '| a | b |\n|:--|--:|\n| x |\n| 1 | 2 | 3 | 4 |';
 		const table = parse(text);
 		expect(table.alignments).toEqual([ColumnAlignment.Left, ColumnAlignment.Right, ColumnAlignment.None, ColumnAlignment.None]);
@@ -107,7 +107,7 @@ describe('tableUtils', () => {
 		expect(editTable(resolveTableSource(markdown, 0)!, cell, action)).toEqual(expected);
 	});
 
-	it('should generate a valid table with the specified dimensions', () => {
+	test('should generate a valid table with the specified dimensions', () => {
 		expect(generateTable(2, 3)).toBe('|     |     |     |\n| --- | --- | --- |\n|     |     |     |\n|     |     |     |');
 		expect(generateTable(0, 2)).toBe('|     |     |\n| --- | --- |');
 	});
@@ -152,12 +152,16 @@ describe('tableUtils', () => {
 	});
 
 	test('resolveTableSource should use absolute offsets and leave missing cells absent', () => {
-		const ranges = resolveTableSource('| a | b | c |\n|---|---|---|\n| x |', 10)!;
+		const offset = 10;
+		const text = '| a | b | c |\n|---|---|---|\n| x |';
+		const ranges = resolveTableSource(text, offset)!;
 		expect(ranges.columnCount).toBe(3);
 		expect(ranges.rows).toHaveLength(2);
 		expect(ranges.rows[1].cells).toHaveLength(1);
-		expect(ranges.rows[1]).toMatchObject({ lineFrom: 38, lineTo: 43 });
-		expect(ranges.rows[1].cells[0]).toEqual({ gapFrom: 39, gapTo: 42, contentFrom: 40, contentTo: 41 });
+		expect(ranges.rows[1]).toMatchObject({ lineFrom: offset + text.indexOf('| x |'), lineTo: offset + text.length });
+		const gapFrom = offset + text.indexOf(' x ');
+		const contentFrom = offset + text.indexOf('x');
+		expect(ranges.rows[1].cells[0]).toEqual({ gapFrom, gapTo: gapFrom + ' x '.length, contentFrom, contentTo: contentFrom + 1 });
 	});
 
 	test.each([

@@ -78,11 +78,14 @@ describe('activeCellState', () => {
 			return { changes: { from: to, to: to + 2 } };
 		} },
 		{ label: 'the table is deleted', spec: (s: EditorState) => ({ changes: { from: 0, to: s.doc.length } }) },
-		{ label: 'the cell is replaced from outside', spec: () => ({ changes: { from: 20, to: 27, insert: '| z |' } }) },
+		{ label: 'the cell is replaced from outside', spec: (s: EditorState) => {
+			const from = s.doc.toString().indexOf('| x | y');
+			return { changes: { from, to: from + '| x | y'.length, insert: '| z |' } };
+		} },
 		{ label: 'the note changes', spec: () => ({ effects: setNoteIdEffect.of('other') }) },
 		{ label: 'the cell is closed', spec: () => ({ effects: closeCellEffect.of(null) }) },
 		{ label: 'the editor becomes read-only', spec: () => ({ effects: readOnly.reconfigure(EditorState.readOnly.of(true)) }) },
-		{ label: 'the selection leaves the table', spec: () => ({ selection: EditorSelection.cursor(31) }) },
+		{ label: 'the selection leaves the table', spec: (s: EditorState) => ({ selection: EditorSelection.cursor(s.doc.toString().indexOf('After')) }) },
 		{ label: 'an edit moves the selection outside the table', spec: (s: EditorState) => ({ changes: { from: s.doc.length, insert: '!' }, selection: EditorSelection.cursor(s.doc.length + 1) }) },
 	])('the session should end when $label', ({ spec }) => {
 		const state = openCellInState(createState('| a | b |\n|---|---|\n| x | y |\n\nAfter'), 1, 0);

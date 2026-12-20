@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
 import { getActiveCell } from './activeCellState';
 import { cellEditor, cellElement, cleanupEditors, clickContextMenuItem, clickElement, createEditor, openCellByClick, openContextMenu, pressKey, simpleTable, type } from '../../../testing/tableTestUtils';
@@ -66,20 +67,15 @@ describe('tableContextMenu', () => {
 		expect(editor.state.doc.lines).toBe(4);
 	});
 
-	test('should close on clicking inside the active cell, document edits, and window blur', async () => {
+	test.each([
+		{ label: 'clicking inside the active cell', close: (nested: EditorView) => clickElement(nested.contentDOM) },
+		{ label: 'a document edit', close: (nested: EditorView) => type(nested, '!') },
+		{ label: 'window blur', close: () => window.dispatchEvent(new Event('blur')) },
+	])('should close on $label', async ({ close }) => {
 		const editor = await createEditor(simpleTable);
 		const nested = openCellByClick(editor, 1, 0)!;
-
 		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
-		clickElement(nested.contentDOM);
-		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
-
-		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
-		type(nested, '!');
-		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
-
-		expect(openContextMenu(editor, 1, 0)).not.toBeNull();
-		window.dispatchEvent(new Event('blur'));
+		close(nested);
 		expect(editor.dom.querySelector('.cm-tw-ctx')).toBeNull();
 	});
 

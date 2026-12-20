@@ -638,51 +638,58 @@ describe('cellEditor', () => {
 		expect(editor.contentDOM.getAttribute('tabindex')).toBe(initial);
 	});
 
-	test('moving the root selection into and out of a rendered table opens and closes the matching cell', async () => {
-		const source = 'before\n\n| A | B |\n|---|---|\n| apple | pear |\n\nafter';
-		const editor = await createEditor(source);
+	const selectionSource = 'before\n\n| A | B |\n|---|---|\n| apple | pear |\n\nafter';
 
-		// Programmatic selection into a cell opens that cell with the selection preserved.
-		const appleFrom = source.indexOf('apple');
+	test('moving the root selection into and between cells opens the matching cell with the selection preserved', async () => {
+		const editor = await createEditor(selectionSource);
+		const appleFrom = selectionSource.indexOf('apple');
 		editor.dispatch({ selection: EditorSelection.range(appleFrom, appleFrom + 5) });
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		const nestedState = cellEditor(editor)!.state;
 		expect(nestedState.sliceDoc(nestedState.selection.main.from, nestedState.selection.main.to)).toBe('apple');
 
-		// Moving selection to another cell in the same table switches the active cell.
-		editor.dispatch({ selection: EditorSelection.cursor(source.indexOf('pear') + 2) });
+		editor.dispatch({ selection: EditorSelection.cursor(selectionSource.indexOf('pear') + 2) });
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 1 });
 		expect(cellEditor(editor)?.state.selection.main.head).toBe(2);
+	});
 
-		// A pointer selection after the table closes the cell without moving the cursor.
-		const after = source.indexOf('after');
+	test('a pointer selection after the table closes the cell without moving the cursor', async () => {
+		const editor = await createEditor(selectionSource);
+		openCellByClick(editor, 1, 1);
+		const after = selectionSource.indexOf('after');
 		editor.dispatch({ selection: EditorSelection.cursor(after), userEvent: 'select.pointer' });
 		expect(getActiveCell(editor.state)).toBeNull();
 		expect(cellEditor(editor)).toBeNull();
 		expect(editor.state.selection.main.head).toBe(after);
+	});
 
-		// A collapsed caret on the delimiter row maps to the corresponding header cell.
-		editor.dispatch({ selection: EditorSelection.cursor(source.indexOf('---|---') + 5) });
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 1 });
+	test.each([
+		{ label: 'a caret on the delimiter row opens the matching header cell', selection: () => EditorSelection.cursor(selectionSource.indexOf('---|---') + 5), expected: { row: 0, column: 1 } },
+		{ label: 'a caret at the table start opens the first cell', selection: () => EditorSelection.cursor(selectionSource.indexOf('| A')), expected: { row: 0, column: 0 } },
+		{ label: 'a selection spanning the whole table closes the open cell', selection: () => EditorSelection.range(0, selectionSource.length), expected: null, openFirst: true },
+	])('$label', async ({ selection, expected, openFirst }) => {
+		const editor = await createEditor(selectionSource);
+		if (openFirst) openCellByClick(editor, 1, 0);
+		editor.dispatch({ selection: selection() });
+		const session = getActiveCell(editor.state);
+		if (expected) expect(session).toMatchObject(expected);
+		else expect(session).toBeNull();
+	});
 
-		// Pressing Escape closes the cell, and an unrelated effect does not reopen it.
-		pressKey(cellEditor(editor)!, 'Escape');
+	test('an unrelated effect does not reopen a cell closed with Escape', async () => {
+		const editor = await createEditor(selectionSource);
+		pressKey(openCellByClick(editor, 1, 0), 'Escape');
 		expect(getActiveCell(editor.state)).toBeNull();
 		const settings = editor.state.facet(editorSettingsFacet)!;
 		editor.dispatch({ effects: setEditorSettingsEffect.of({ ...settings }) });
 		expect(getActiveCell(editor.state)).toBeNull();
+	});
 
-		// Boundary carets activate the edge cell; whole-table selections do not open a cell.
-		const tableFrom = source.indexOf('| A');
-		editor.dispatch({ selection: EditorSelection.cursor(tableFrom) });
-		expect(getActiveCell(editor.state)).toMatchObject({ row: 0, column: 0 });
-		editor.dispatch({ selection: EditorSelection.range(0, source.length) });
-		expect(getActiveCell(editor.state)).toBeNull();
-
-		// Implicit activation does not steal focus from an external input.
+	test('moving the root selection into a cell does not steal focus from an external input', async () => {
+		const editor = await createEditor(selectionSource);
 		const input = document.body.appendChild(document.createElement('input'));
 		focus('cellEditor.test', input);
-		editor.dispatch({ selection: EditorSelection.cursor(appleFrom + 1) });
+		editor.dispatch({ selection: EditorSelection.cursor(selectionSource.indexOf('apple') + 1) });
 		expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
 		expect(document.activeElement).toBe(input);
 	});
