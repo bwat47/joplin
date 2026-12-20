@@ -1,9 +1,9 @@
-import * as tableDom from './tableDom';
 import { parseTable, serializeTable } from '../../../utils/markdown/tableUtils';
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { redo, undo } from '@codemirror/commands';
 import { getActiveCell } from './activeCellState';
+import * as tableDom from './tableDom';
 import { toggleBolded } from '../../../editorCommands/markdownCommands';
 import { tableAddRow } from '../../../editorCommands/tableCommands';
 import { editorSettingsFacet, setEditorSettingsEffect } from '../../editorSettingsExtension';
@@ -17,38 +17,17 @@ import { cellEditor, cellElement, cellTextElement, cleanupEditors, clickElement,
 describe('cellEditor', () => {
 	afterEach(cleanupEditors);
 
-	// Simulates a table that isn't rendered yet, which jsdom can't produce for real.
-	const withTableNotRendered = async (callback: ()=> Promise<void>) => {
+	test('an unavailable table container immediately clears the active cell', async () => {
+		const editor = await createEditor(simpleTable);
 		const lookup = jest.spyOn(tableDom, 'findTableContainer').mockReturnValue(null);
 		try {
-			await callback();
+			cellElement(editor, 1, 0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+			expect(lookup).toHaveBeenCalled();
+			expect(getActiveCell(editor.state)).toBeNull();
+			expect(cellEditor(editor)).toBeNull();
 		} finally {
 			lookup.mockRestore();
 		}
-	};
-
-	test('a delayed table mounts on the next view update', async () => {
-		const editor = await createEditor(simpleTable);
-		await withTableNotRendered(async () => {
-			await openCellByClick(editor, 1, 0);
-			expect(getActiveCell(editor.state)).toMatchObject({ row: 1, column: 0 });
-			expect(cellEditor(editor)).toBeNull();
-		});
-
-		editor.dispatch({ selection: editor.state.selection });
-		await flush();
-		expect(cellEditor(editor)!.state.doc.toString()).toBe('x');
-		expect(cellEditor(editor)!.hasFocus).toBe(true);
-	});
-
-	test('an unavailable table does not trap keyboard navigation', async () => {
-		const editor = await createEditor(simpleTable);
-		await withTableNotRendered(async () => {
-			await openCellByClick(editor, 1, 0);
-			const event = await pressKey(editor, 'Tab');
-			expect(event.defaultPrevented).toBe(false);
-			expect(getActiveCell(editor.state)).toBeNull();
-		});
 	});
 
 	test.each(['Next paragraph', '# Heading | more'])(
@@ -669,20 +648,6 @@ describe('cellEditor', () => {
 		expect(nested.hasFocus).toBe(true);
 		type(nested, 'new');
 		expect(editor.state.doc.line(row + 2).text).toBe(line);
-	});
-
-	test('a delayed open should be cancelled when focus moves elsewhere first', async () => {
-		const editor = await createEditor(simpleTable);
-		const input = document.createElement('input');
-		document.body.appendChild(input);
-		await withTableNotRendered(async () => {
-			await openCellByClick(editor, 1, 0);
-			focus('cellEditor.test', input);
-		});
-		editor.dispatch({ selection: editor.state.selection });
-		expect(getActiveCell(editor.state)).toBeNull();
-		expect(cellEditor(editor)).toBeNull();
-		expect(document.activeElement).toBe(input);
 	});
 
 	test('a pending open should take focus from a field that was focused before the click', async () => {

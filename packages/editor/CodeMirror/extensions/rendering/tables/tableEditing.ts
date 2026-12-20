@@ -11,14 +11,6 @@ import { closeCellEffect, createCellSession, getActiveCell, openCellEffect, stru
 import { needsTableSeparator, readActiveTable } from './tableSource';
 import { tableSourceForContainer } from './tableDom';
 
-// Moving focus to the root while the cell editor is torn down keeps a mobile keyboard open.
-const handOffFocus = (view: EditorView) => {
-	const active = view.dom.ownerDocument.activeElement;
-	if (active && active !== view.contentDOM && view.contentDOM.contains(active)) {
-		focus('tableEditing', view.contentDOM, { preventScroll: true });
-	}
-};
-
 const cursorFor = ({ from, to }: TextRange, offset: number | undefined) => {
 	return EditorSelection.cursor(offset === undefined ? to : Math.min(from + offset, to));
 };
@@ -28,7 +20,6 @@ export const openCell = (view: EditorView, table: TableSource, target: CellLocat
 
 	const session = createCellSession(table, target);
 	if (!session) return false;
-	handOffFocus(view);
 	view.dispatch({
 		selection: cursorFor(session, offset),
 		effects: openCellEffect.of(session),
@@ -54,7 +45,6 @@ export const exitTable = (view: EditorView, table: TextRange, side: 'before' | '
 	const atEdge = boundary === (before ? 0 : view.state.doc.length);
 	if (atEdge && view.state.readOnly) return true;
 
-	handOffFocus(view);
 	view.dispatch({
 		changes: atEdge ? { from: boundary, insert: '\n' } : undefined,
 		annotations: atEdge ? isolateHistory.of('full') : undefined,
@@ -81,10 +71,7 @@ const replaceTable = (view: EditorView, source: TableSource, { text, target, ope
 	const session = ranges && target ? createCellSession(ranges, target) : null;
 	if (target && !session) return false;
 
-	if (openTarget) {
-		if (session) handOffFocus(view);
-		else focus('tableEditing', view);
-	}
+	if (openTarget && !session) focus('tableEditing', view);
 	view.dispatch({
 		changes: { from: source.from, to: source.to, insert },
 		selection: session ? EditorSelection.cursor(session.to) : undefined,

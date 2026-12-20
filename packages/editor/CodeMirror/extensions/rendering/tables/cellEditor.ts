@@ -81,13 +81,11 @@ interface MountedCell {
 	editor: EditorView;
 }
 
-type PendingOpen = 'focus' | 'delayed' | 'background';
-
 class CellEditorPlugin {
 	private mounted: MountedCell | null = null;
 	private needsReconcile = false;
 	private reconciling = false;
-	private pendingOpen: PendingOpen | null = null;
+	private focusOnMount = false;
 	private pressTimer: number | null = null;
 	private destroyed = false;
 	private restoredSelection: EditorSelection | null = null;
@@ -106,12 +104,6 @@ class CellEditorPlugin {
 		return mounted.editor.coordsAtPos(local, side < 0 ? -1 : 1);
 	}
 
-	public cancelDelayedOpen() {
-		if (this.isWaitingForWidget()) {
-			this.view.dispatch({ effects: closeCellEffect.of(null) });
-		}
-	}
-
 	public update(update: ViewUpdate) {
 		const before = getActiveCell(update.startState);
 		const after = getActiveCell(update.state);
@@ -123,11 +115,11 @@ class CellEditorPlugin {
 			const session = getActiveCell(tr.state);
 			// History can restore a selection in the same layout without reopening the editor.
 			if (!session) {
-				this.pendingOpen = null;
+				this.focusOnMount = false;
 			} else if (session.opening !== getActiveCell(tr.startState)?.opening || tr.annotation(structuralTableEdit)) {
 				const active = this.view.dom.ownerDocument.activeElement;
 				const background = (history || !!tr.annotation(implicitCellOpen)) && this.hasExternalFocus(active);
-				this.pendingOpen = background ? 'background' : 'focus';
+				this.focusOnMount = !background;
 			}
 			if (!history) continue;
 			this.restoreRootFocus = !after && this.view.dom.contains(this.view.dom.ownerDocument.activeElement);
@@ -135,7 +127,7 @@ class CellEditorPlugin {
 			if (after && selection) this.restoredSelection = selection.value;
 		}
 		const echo = update.transactions.length > 0 && update.transactions.every(tr => tr.annotation(cellSyncAnnotation));
-		const sameCell = before && after && before.opening === after.opening && !this.pendingOpen;
+		const sameCell = before && after && before.opening === after.opening && !this.focusOnMount;
 		if (echo && sameCell && this.mounted) return;
 		this.needsReconcile = true;
 	}
@@ -147,7 +139,6 @@ class CellEditorPlugin {
 		this.reconciling = true;
 		try {
 			while (this.needsReconcile && !this.destroyed) {
-				this.needsReconcile = false;
 				this.reconcile();
 			}
 		} finally {
@@ -157,7 +148,6 @@ class CellEditorPlugin {
 
 	public destroy() {
 		this.destroyed = true;
-		this.pendingOpen = null;
 		if (this.pressTimer !== null) {
 			this.view.dom.ownerDocument.defaultView?.clearTimeout(this.pressTimer);
 			this.pressTimer = null;
@@ -183,7 +173,7 @@ class CellEditorPlugin {
 		queueMicrotask(() => {
 			if (this.destroyed) return;
 			const session = getActiveCell(this.view.state);
-			if (!session || this.pendingOpen) return;
+			if (!session) return;
 			if (this.view.dom.ownerDocument.activeElement !== this.view.contentDOM) return;
 			const mounted = this.mountedCellFor(session);
 			if (!mounted) return;
@@ -191,12 +181,10 @@ class CellEditorPlugin {
 		});
 	}
 
-	private isWaitingForWidget() {
-		return !!this.pendingOpen && !this.mounted;
-	}
-
 	private reconcile() {
-		this.restoreHistorySelection();
+		const selection = this.restoredSelection;
+		this.restoredSelection = null;
+		if (selection) this.setRootSelection(selection);
 		// Clears the flag set by our own selection dispatch above, which needs no second pass.
 		this.needsReconcile = false;
 		const session = getActiveCell(this.view.state);
@@ -206,25 +194,15 @@ class CellEditorPlugin {
 				focus('cellEditor', this.view);
 			}
 			this.unmount();
-		} else if (this.pendingOpen === 'delayed' && this.hasExternalFocus(this.view.dom.ownerDocument.activeElement)) {
-			// The user moved focus elsewhere while waiting for the widget to render. Do not steal it back.
-			this.pendingOpen = null;
-			this.view.dispatch({ effects: closeCellEffect.of(null) });
 		} else {
 			const mounted = this.ensureMounted(session);
-			if (mounted && this.pendingOpen) {
-				this.completeOpen(mounted, this.pendingOpen);
-			} else if (!mounted && this.pendingOpen === 'focus') {
-				this.pendingOpen = 'delayed';
+			if (mounted && this.focusOnMount) {
+				this.focusOnMount = false;
+				focus('cellEditor', mounted.editor);
+				mounted.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 			}
 		}
 		this.restoreRootFocus = false;
-	}
-
-	private restoreHistorySelection() {
-		const selection = this.restoredSelection;
-		this.restoredSelection = null;
-		if (selection) this.setRootSelection(selection);
 	}
 
 	private ensureMounted(session: ActiveCellSession) {
@@ -235,12 +213,10 @@ class CellEditorPlugin {
 		}
 
 		this.unmount();
-		// A viewport or decoration update will reconcile again when the widget is drawn.
+		// CodeMirror always draws the block holding the selection, which stays inside the active table.
 		const container = findTableContainer(this.view, session.tableFrom);
-		if (!container) return null;
-		const cell = cellElementAt(container, session);
+		const cell = container && cellElementAt(container, session);
 		if (!cell) {
-			// A mounted table renders all its cells synchronously.
 			this.view.dispatch({ effects: closeCellEffect.of(null) });
 			return null;
 		}
@@ -300,14 +276,6 @@ class CellEditorPlugin {
 
 	private hasExternalFocus(active: Element | null) {
 		return !!active && active !== this.view.dom.ownerDocument.body && !this.view.dom.contains(active);
-	}
-
-	private completeOpen(mounted: MountedCell, request: PendingOpen) {
-		this.pendingOpen = null;
-		if (request === 'background') return;
-
-		focus('cellEditor', mounted.editor);
-		mounted.cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 	}
 
 	// Copies root-side edits (formatting commands, undo, redo) into the cell editor. Only the span that
@@ -448,8 +416,6 @@ const rootTabIndex = Prec.high(
 	EditorView.contentAttributes.compute([activeCellField], state => getActiveCell(state) ? { tabindex: '-1' } : {}),
 );
 
-const delayedOpenCancelKeys = new Set(['Tab', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-
 export const cellEditorPlugin = ViewPlugin.fromClass(CellEditorPlugin, {
 	provide: plugin => [
 		rootTheme,
@@ -463,14 +429,6 @@ export const cellEditorPlugin = ViewPlugin.fromClass(CellEditorPlugin, {
 		},
 		focus() {
 			this.onRootFocus();
-		},
-	},
-	eventObservers: {
-		// If the widget hasn't appeared, let root navigation proceed without refocusing it later.
-		keydown(event) {
-			if (delayedOpenCancelKeys.has(event.key)) {
-				this.cancelDelayedOpen();
-			}
 		},
 	},
 });
