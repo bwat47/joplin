@@ -1,8 +1,8 @@
 import { EditorSelection, EditorState, Prec, SelectionRange, Transaction, TransactionSpec } from '@codemirror/state';
-import { closeSearchPanel, findNext, findPrevious, openSearchPanel, searchPanelOpen } from '@codemirror/search';
-import { Command, EditorView, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
+import { closeSearchPanel, findNext, openSearchPanel, searchKeymap, searchPanelOpen } from '@codemirror/search';
+import { Command, EditorView, KeyBinding, keymap, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { emacsStyleKeymap, insertNewline, redo, standardKeymap, undo } from '@codemirror/commands';
+import { emacsStyleKeymap, historyKeymap, insertNewline, redo, standardKeymap, undo } from '@codemirror/commands';
 import { highlightingFor, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { focus } from '@joplin/lib/utils/focusHandler';
@@ -339,6 +339,14 @@ class CellEditorPlugin {
 		};
 	}
 
+	// Uses CodeMirror's bindings so platform variants match the root. Commands not listed are dropped:
+	// the root history skips cell selections, and selection-based search commands belong to the cell.
+	private forwardToRoot(bindings: readonly KeyBinding[], commands: readonly Command[]) {
+		return bindings.flatMap(({ run, shift, ...binding }) => run && commands.includes(run)
+			? [{ ...binding, run: this.rootCommand(run), shift: shift && this.rootCommand(shift) }]
+			: []);
+	}
+
 	private createExtensions() {
 		const settings = this.view.state.facet(editorSettingsFacet);
 		const root = this.view;
@@ -384,11 +392,8 @@ class CellEditorPlugin {
 				{ key: 'ArrowUp', run: nested => moveCellVertically(root, nested, -1) },
 				{ key: 'ArrowDown', run: nested => moveCellVertically(root, nested, 1) },
 				{ key: 'Mod-f', run: this.rootCommand(view => searchPanelOpen(view.state) ? closeSearchPanel(view) : openSearchPanel(view)) },
-				{ key: 'Mod-g', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious) },
-				{ key: 'F3', run: this.rootCommand(findNext), shift: this.rootCommand(findPrevious) },
-				{ key: 'Mod-z', run: this.rootCommand(undo) },
-				{ key: 'Mod-y', run: this.rootCommand(redo) },
-				{ key: 'Mod-Shift-z', run: this.rootCommand(redo) },
+				...this.forwardToRoot(searchKeymap, [findNext]),
+				...this.forwardToRoot(historyKeymap, [undo, redo]),
 			])),
 			keymap.of(standardKeymap),
 			EditorView.domEventHandlers({
